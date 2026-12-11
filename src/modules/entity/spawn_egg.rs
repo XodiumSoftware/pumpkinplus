@@ -32,7 +32,7 @@
 
 use crate::config::ConfigManager;
 use crate::modules::module::Module;
-use pumpkin_plugin_api::events::{EntityDeathEvent, EventData, EventHandler, EventPriority};
+use pumpkin_plugin_api::events::{EntityDeathEvent, EventHandler, EventPriority, EventRef};
 use pumpkin_plugin_api::{Context, Server};
 use serde::{Deserialize, Serialize};
 
@@ -57,36 +57,32 @@ impl Module for SpawnEgg {
 }
 
 impl EventHandler<EntityDeathEvent> for SpawnEgg {
-    fn handle(
-        &self,
-        _server: Server,
-        event: EventData<EntityDeathEvent>,
-    ) -> EventData<EntityDeathEvent> {
-        if !self.enabled() {
-            return event;
+    #[expect(
+        clippy::unused_async_trait_impl,
+        reason = "EventHandler::handle is async by the trait; this stub does nothing yet"
+    )]
+    async fn handle(&self, _server: Server, _event: EventRef<'_, EntityDeathEvent>) {
+        if self.enabled() {
+            // TODO: Implement the spawn-egg drop once the following plugin APIs
+            // exist:
+            //   1. Random source (for the 0.1% roll against `DROP_CHANCE`).
+            //      `rand` doesn't run under WASI without a host-provided entropy
+            //      source; a `Context.random_f32()` host call would suffice.
+            //   2. Resolve the dead entity from `event.entity_id` — currently the
+            //      event only exposes the raw ID, not an `Entity` reference.
+            //   3. `Entity.get_type()` returning the entity type so we can pick
+            //      the matching spawn egg.
+            //   4. `EntityType.to_spawn_egg()` (or a lookup table in the API) to
+            //      map the entity type to the spawn egg `Item`.
+            //   5. A drops list on the event, or `World.drop_item_at()` to spawn
+            //      the egg at the death location.
+            //
+            // Reference (IllyriaPlus):
+            //   if rand.nextFloat() < DROP_CHANCE {
+            //       let egg = entity.entity_type.spawnEgg();
+            //       world.dropItem(entity.location(), ItemStack(egg));
+            //   }
         }
-
-        // TODO: Implement the spawn-egg drop once the following plugin APIs
-        // exist:
-        //   1. Random source (for the 0.1% roll against `DROP_CHANCE`).
-        //      `rand` doesn't run under WASI without a host-provided entropy
-        //      source; a `Context.random_f32()` host call would suffice.
-        //   2. Resolve the dead entity from `event.entity_id` — currently the
-        //      event only exposes the raw ID, not an `Entity` reference.
-        //   3. `Entity.get_type()` returning the entity type so we can pick
-        //      the matching spawn egg.
-        //   4. `EntityType.to_spawn_egg()` (or a lookup table in the API) to
-        //      map the entity type to the spawn egg `Item`.
-        //   5. A drops list on the event, or `World.drop_item_at()` to spawn
-        //      the egg at the death location.
-        //
-        // Reference (IllyriaPlus):
-        //   if rand.nextFloat() < DROP_CHANCE {
-        //       let egg = entity.entity_type.spawnEgg();
-        //       world.dropItem(entity.location(), ItemStack(egg));
-        //   }
-
-        event
     }
 }
 

@@ -26,10 +26,10 @@ use crate::modules::module::Module;
 use crate::utils::placeholders::replace_all_placeholders;
 use crate::utils::text::parse_minimessage;
 use pumpkin_plugin_api::events::{
-    EventData, EventHandler, EventPriority, PlayerJoinEvent, PlayerLeaveEvent,
+    EventHandler, EventPriority, EventRef, PlayerJoinEvent, PlayerLeaveEvent,
 };
 use pumpkin_plugin_api::player::Player;
-use pumpkin_plugin_api::scheduler::SchedulerExt;
+use pumpkin_plugin_api::scheduler::schedule_repeating_task;
 use pumpkin_plugin_api::{Context, Server};
 use serde::{Deserialize, Serialize};
 
@@ -50,7 +50,7 @@ impl Module for Tablist {
         self.register_event::<PlayerJoinEvent>(context, EventPriority::Normal, true);
         self.register_event::<PlayerLeaveEvent>(context, EventPriority::Normal, true);
 
-        context.schedule_repeating_task(REFRESH_TICKS, REFRESH_TICKS, |server| {
+        schedule_repeating_task(REFRESH_TICKS, REFRESH_TICKS, |server| async move {
             Self::update_tablist_for_all_players(&server);
         });
     }
@@ -89,43 +89,41 @@ impl Tablist {
 }
 
 impl EventHandler<PlayerJoinEvent> for Tablist {
-    fn handle(
-        &self,
-        server: Server,
-        event: EventData<PlayerJoinEvent>,
-    ) -> EventData<PlayerJoinEvent> {
+    #[expect(
+        clippy::unused_async_trait_impl,
+        reason = "EventHandler::handle is async by the trait; tab-list updates are sync"
+    )]
+    async fn handle(&self, server: Server, event: EventRef<'_, PlayerJoinEvent>) {
+        let Ok(data) = event.get() else {
+            return;
+        };
         let config: TablistConfig =
             ConfigManager::get().map_or_else(Default::default, |cm| cm.mechanics.tablist);
 
         if !self.enabled() {
-            return event;
+            return;
         }
 
-        Self::update_tablist_for_player(&config, &server, &event.player);
+        Self::update_tablist_for_player(&config, &server, &data.player);
 
         for player in server.get_all_players() {
-            if player.get_display_name().get_text() != event.player.get_display_name().get_text() {
+            if player.get_display_name().get_text() != data.player.get_display_name().get_text() {
                 Self::update_tablist_for_player(&config, &server, &player);
             }
         }
-
-        event
     }
 }
 
 impl EventHandler<PlayerLeaveEvent> for Tablist {
-    fn handle(
-        &self,
-        server: Server,
-        event: EventData<PlayerLeaveEvent>,
-    ) -> EventData<PlayerLeaveEvent> {
+    async fn handle(&self, server: Server, event: EventRef<'_, PlayerLeaveEvent>) {
+        let Ok(_data) = event.get() else {
+            return;
+        };
         if !self.enabled() {
-            return event;
+            return;
         }
 
         Self::update_tablist_for_all_players(&server);
-
-        event
     }
 }
 

@@ -25,10 +25,10 @@
 use crate::config::ConfigManager;
 use crate::modules::module::Module;
 use crate::utils::entity::entity_type_by_id;
+use pumpkin_plugin_api::EntityType;
 use pumpkin_plugin_api::events::{
-    EntityChangeBlockEvent, EntityExplodeEvent, EventData, EventHandler, EventPriority,
+    EntityChangeBlockEvent, EntityExplodeEvent, EventHandler, EventPriority, EventRef,
 };
-use pumpkin_plugin_api::world::EntityType;
 use pumpkin_plugin_api::{Context, Server};
 use serde::{Deserialize, Serialize};
 
@@ -48,48 +48,56 @@ impl Module for Griefing {
 }
 
 impl EventHandler<EntityChangeBlockEvent> for Griefing {
-    fn handle(
-        &self,
-        server: Server,
-        mut event: EventData<EntityChangeBlockEvent>,
-    ) -> EventData<EntityChangeBlockEvent> {
+    #[expect(
+        clippy::unused_async_trait_impl,
+        reason = "EventHandler::handle is async by the trait; this body only reads sync state"
+    )]
+    async fn handle(&self, server: Server, event: EventRef<'_, EntityChangeBlockEvent>) {
+        let Ok(data) = event.get() else {
+            return;
+        };
         if let Some(entity_type) = entity_type_by_id(
             &server,
-            event
-                .entity_id
+            data.entity_id
                 .try_into()
                 .expect("entity id should fit in u32"),
         ) {
             let config: GriefingConfig =
                 ConfigManager::get().map_or_else(Default::default, |cm| cm.mechanics.griefing);
             if config.cancelled_entities.contains(&entity_type) {
-                event.cancelled = true;
+                let _ = event.set(EntityChangeBlockEvent {
+                    cancelled: true,
+                    ..data
+                });
             }
         }
-        event
     }
 }
 
 impl EventHandler<EntityExplodeEvent> for Griefing {
-    fn handle(
-        &self,
-        server: Server,
-        mut event: EventData<EntityExplodeEvent>,
-    ) -> EventData<EntityExplodeEvent> {
+    #[expect(
+        clippy::unused_async_trait_impl,
+        reason = "EventHandler::handle is async by the trait; this body only reads sync state"
+    )]
+    async fn handle(&self, server: Server, event: EventRef<'_, EntityExplodeEvent>) {
+        let Ok(data) = event.get() else {
+            return;
+        };
         if let Some(entity_type) = entity_type_by_id(
             &server,
-            event
-                .entity_id
+            data.entity_id
                 .try_into()
                 .expect("entity id should fit in u32"),
         ) {
             let config: GriefingConfig =
                 ConfigManager::get().map_or_else(Default::default, |cm| cm.mechanics.griefing);
             if config.cancelled_entities.contains(&entity_type) {
-                event.cancelled = true;
+                let _ = event.set(EntityExplodeEvent {
+                    cancelled: true,
+                    ..data
+                });
             }
         }
-        event
     }
 }
 

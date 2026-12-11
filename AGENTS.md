@@ -61,11 +61,11 @@ cargo clippy --all-targets --all-features --target wasm32-wasip2 -- -W clippy::p
 **`PumpkinPlus`** — implements `Plugin` from `pumpkin_plugin_api`:
 
 1. **Registration**: Via `register_plugin!(PumpkinPlus)` macro
-2. **`on_load`**:
+2. **`on_load`** (async):
     - Initializes `ConfigManager` (loads/creates `config.toml`)
     - Registers all module configs
-    - Calls `Module::register` for each enabled module
-3. **`on_unload`**: Logs farewell message
+    - `await`s `Module::register` for each enabled module
+3. **`on_unload`** (async): Logs farewell message
 
 ### Module System
 
@@ -75,11 +75,11 @@ Every feature implements the **`Module`** trait (`src/modules/module.rs`):
 | ------------ | ------------------------------------------------ | ----------- |
 | `enabled()`  | Returns whether module is active                 | Required    |
 | `cmds()`     | Returns `Vec<Command>` to register               | Empty vec   |
-| `perms()`    | Returns `HashSet<String>` permission nodes       | Empty set   |
+| `perms()`    | Returns `Vec<Permission>` nodes to register      | Empty vec   |
 | `events()`   | Registers event handlers via `Context`           | No-op       |
-| `register()` | Calls `events()`, registers commands/permissions | Implemented |
+| `register()` | Async; calls `events()`, registers perms/commands | Implemented |
 
-Modules are plain structs (not singletons) instantiated with `Default::default()` and passed to `register()` in `on_load`.
+Modules are plain structs (not singletons), registered by calling `.register(context).await` on each in `on_load`. The trait is **not dyn-compatible** (its `register` is async), so `register_modules` lists the modules inline rather than holding a `Vec<&dyn Module>`.
 
 ### Configuration
 
@@ -144,7 +144,8 @@ src/
 - Config fields documented with `///` comments
 - Permission pattern: `{PLUGIN_ID}:command.{name}` (e.g., `pumpkinplus:command.locator`)
 - Module configs accessed via `ConfigManager::get().unwrap_or_default()`
-- Event handlers return `EventData<T>` (may modify event)
+- Event handlers are `async fn handle(&self, server: Server, event: EventRef<'_, T>)`; read the record with `event.get()` and write it back with `event.set(..)` (there is no `EventData<T>` wrapper any more)
+- The plugin API is **async**: `Plugin::on_load`/`on_unload`, `Module::register`, event handlers, command handlers, and the host setters they call (`has_permission`, `teleport`, `set_item`, `set_count`, `get_count`, `open_ender_chest`, persistent-data reads/writes, block setters) all `.await`
 - Release profile: LTO + strip for minimal WASM size
 - **Before checking API availability, run `cargo update` to fetch the latest `pumpkin-plugin-api` revision.** The API is git-tracked and may have added new events or types since the last local checkout.
 
@@ -244,7 +245,7 @@ To add a new module, follow these steps:
     - Add a `pub {section}: {Module}Config` field to `MechanicsConfig`
 9. In `src/lib.rs`:
     - Add `pub(crate) mod {module}` under the matching `modules::{category}` block
-    - Instantiate and register module in the `register_modules` vec
+    - Add a `{Module}.register(context).await;` line (and its `enabled()` in the count array) in `register_modules`
 10. Run `cargo build --target wasm32-wasip2` to verify
 
 ## Memory System

@@ -23,7 +23,7 @@ use crate::config::ConfigManager;
 use crate::modules::module::Module;
 use crate::utils::placeholders::parse_with_player_component;
 use pumpkin_plugin_api::events::{
-    EventData, EventHandler, EventPriority, PlayerDeathEvent, PlayerJoinEvent, PlayerLeaveEvent,
+    EventHandler, EventPriority, EventRef, PlayerDeathEvent, PlayerJoinEvent, PlayerLeaveEvent,
     PlayerLoginEvent,
 };
 use pumpkin_plugin_api::{Context, Server};
@@ -47,66 +47,66 @@ impl Module for Messages {
 }
 
 impl EventHandler<PlayerJoinEvent> for Messages {
-    fn handle(
-        &self,
-        _server: Server,
-        mut event: EventData<PlayerJoinEvent>,
-    ) -> EventData<PlayerJoinEvent> {
+    async fn handle(&self, _server: Server, event: EventRef<'_, PlayerJoinEvent>) {
+        let Ok(data) = event.get() else { return };
         let config: MessagesConfig =
             ConfigManager::get().map_or_else(Default::default, |cm| cm.mechanics.messages);
         if config.join_msg.is_empty() {
-            return event;
+            return;
         }
-        event.join_message = parse_with_player_component(&config.join_msg, &event.player);
-        event
+        let join_message = parse_with_player_component(&config.join_msg, &data.player);
+        let _ = event.set(PlayerJoinEvent {
+            join_message,
+            ..data
+        });
     }
 }
 
 impl EventHandler<PlayerLeaveEvent> for Messages {
-    fn handle(
-        &self,
-        _server: Server,
-        mut event: EventData<PlayerLeaveEvent>,
-    ) -> EventData<PlayerLeaveEvent> {
+    async fn handle(&self, _server: Server, event: EventRef<'_, PlayerLeaveEvent>) {
+        let Ok(data) = event.get() else { return };
         let config: MessagesConfig =
             ConfigManager::get().map_or_else(Default::default, |cm| cm.mechanics.messages);
         if config.leave_msg.is_empty() {
-            return event;
+            return;
         }
-        event.leave_message = parse_with_player_component(&config.leave_msg, &event.player);
-        event
+        let leave_message = parse_with_player_component(&config.leave_msg, &data.player);
+        let _ = event.set(PlayerLeaveEvent {
+            leave_message,
+            ..data
+        });
     }
 }
 
 impl EventHandler<PlayerLoginEvent> for Messages {
-    fn handle(
-        &self,
-        _server: Server,
-        mut event: EventData<PlayerLoginEvent>,
-    ) -> EventData<PlayerLoginEvent> {
+    async fn handle(&self, _server: Server, event: EventRef<'_, PlayerLoginEvent>) {
+        let Ok(data) = event.get() else { return };
         let config: MessagesConfig =
             ConfigManager::get().map_or_else(Default::default, |cm| cm.mechanics.messages);
         if config.kick_msg.is_empty() {
-            return event;
+            return;
         }
-        event.kick_message = parse_with_player_component(&config.kick_msg, &event.player);
-        event
+        let kick_message = parse_with_player_component(&config.kick_msg, &data.player);
+        let _ = event.set(PlayerLoginEvent {
+            kick_message,
+            ..data
+        });
     }
 }
 
 impl EventHandler<PlayerDeathEvent> for Messages {
-    fn handle(
-        &self,
-        _server: Server,
-        mut event: EventData<PlayerDeathEvent>,
-    ) -> EventData<PlayerDeathEvent> {
+    async fn handle(&self, _server: Server, event: EventRef<'_, PlayerDeathEvent>) {
+        let Ok(data) = event.get() else { return };
         let config: MessagesConfig =
             ConfigManager::get().map_or_else(Default::default, |cm| cm.mechanics.messages);
         if config.death_msg.is_empty() {
-            return event;
+            return;
         }
-        event.death_message = parse_with_player_component(&config.death_msg, &event.player);
-        event
+        let death_message = parse_with_player_component(&config.death_msg, &data.player);
+        let _ = event.set(PlayerDeathEvent {
+            death_message,
+            ..data
+        });
     }
 }
 

@@ -43,11 +43,11 @@ use crate::MirrorHand;
 use crate::config::ConfigManager;
 use crate::modules::module::Module;
 use pumpkin_plugin_api::events::{
-    EventData, EventHandler, EventPriority, PlayerInteractEntityEvent,
+    EventHandler, EventPriority, EventRef, PlayerInteractEntityEvent,
 };
+use pumpkin_plugin_api::host::event::EntityInteractionAction;
 use pumpkin_plugin_api::permission::{Permission, PermissionDefault};
-use pumpkin_plugin_api::wit::pumpkin::plugin::event::EntityInteractionAction;
-use pumpkin_plugin_api::{Context, Item, ItemStackExt, Server};
+use pumpkin_plugin_api::{Context, Server};
 use serde::{Deserialize, Serialize};
 
 /// Permission node required to transfer pet ownership with a lead.
@@ -80,56 +80,53 @@ impl Module for Tameable {
 }
 
 impl EventHandler<PlayerInteractEntityEvent> for Tameable {
-    fn handle(
-        &self,
-        _server: Server,
-        event: EventData<PlayerInteractEntityEvent>,
-    ) -> EventData<PlayerInteractEntityEvent> {
+    async fn handle(&self, _server: Server, event: EventRef<'_, PlayerInteractEntityEvent>) {
         let config: TameableConfig =
             ConfigManager::get().map_or_else(Default::default, |cm| cm.mechanics.tameable);
 
         if !config.enabled {
-            return event;
+            return;
         }
 
-        if event.action != EntityInteractionAction::Interact {
-            return event;
+        let Ok(data) = event.get() else { return };
+
+        if data.action != EntityInteractionAction::Interact {
+            return;
         }
 
-        let Some(tool) = Item::from_registry_key(&config.tool_item) else {
-            return event;
-        };
-
-        let holding_tool = [MirrorHand::Right, MirrorHand::Left]
-            .into_iter()
-            .filter(|h| h.matches_config(&config.hand))
-            .any(|h| {
-                event
-                    .player
-                    .get_item_in_hand(h.into())
-                    .is_some_and(|stack| stack.is_item(tool))
-            });
+        let mut holding_tool = false;
+        for h in [MirrorHand::Right, MirrorHand::Left] {
+            if !h.matches_config(&config.hand) {
+                continue;
+            }
+            if let Some(stack) = data.player.get_item_in_hand(h.into())
+                && stack.get_registry_key().await == config.tool_item
+            {
+                holding_tool = true;
+                break;
+            }
+        }
 
         if !holding_tool {
-            return event;
+            return;
         }
 
-        if !event.player.has_permission(PERM_TAMEABLE_TRANSFER) {
-            return event;
+        if data
+            .player
+            .has_permission(PERM_TAMEABLE_TRANSFER.to_string())
+            .await
+        {
+            // TODO: Implement once missing APIs are available:
+            //
+            // 1. Get the target entity from `event.entity_id`
+            // 2. Check if target is a player (entity type check)
+            // 3. Find source's leashed entities (needs `get_leashed_entities` API)
+            // 4. For each leashed entity:
+            //    a. Check if tamed and owned by source (needs generic tameable check or wolf/cat data)
+            //    b. Transfer ownership to target (needs `set_owner` API)
+            //    c. Re-leash to target (needs `set_leash_holder` API)
+            //    d. Cancel event to prevent default interaction
         }
-
-        // TODO: Implement once missing APIs are available:
-        //
-        // 1. Get the target entity from `event.entity_id`
-        // 2. Check if target is a player (entity type check)
-        // 3. Find source's leashed entities (needs `get_leashed_entities` API)
-        // 4. For each leashed entity:
-        //    a. Check if tamed and owned by source (needs generic tameable check or wolf/cat data)
-        //    b. Transfer ownership to target (needs `set_owner` API)
-        //    c. Re-leash to target (needs `set_leash_holder` API)
-        //    d. Cancel event to prevent default interaction
-
-        event
     }
 }
 

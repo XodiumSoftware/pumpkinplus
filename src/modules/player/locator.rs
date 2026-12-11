@@ -91,13 +91,13 @@ impl Module for Locator {
 struct LocatorExecutor;
 
 impl CommandHandler for LocatorExecutor {
-    fn handle(
+    async fn handle(
         &self,
         sender: CommandSender,
-        server: Server,
+        _server: Server,
         args: ConsumedArgs,
     ) -> Result<i32, CommandError> {
-        if !sender.has_permission(&server, PERM_LOCATOR) {
+        if !sender.has_permission(PERM_LOCATOR.to_string()).await {
             return Err(CommandError::PermissionDenied);
         }
 

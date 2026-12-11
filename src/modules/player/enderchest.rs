@@ -27,8 +27,7 @@
 use crate::config::ConfigManager;
 use crate::modules::module::Module;
 use crate::{GameMode, InteractAction, MirrorHand};
-use pumpkin_plugin_api::events::{EventData, EventHandler, EventPriority, PlayerInteractEvent};
-use pumpkin_plugin_api::item::{Item, ItemStackExt};
+use pumpkin_plugin_api::events::{EventHandler, EventPriority, EventRef, PlayerInteractEvent};
 use pumpkin_plugin_api::permission::{Permission, PermissionDefault};
 use pumpkin_plugin_api::{Context, Server};
 use serde::{Deserialize, Serialize};
@@ -60,51 +59,58 @@ impl Module for Enderchest {
 }
 
 impl EventHandler<PlayerInteractEvent> for Enderchest {
-    fn handle(
-        &self,
-        _server: Server,
-        mut event: EventData<PlayerInteractEvent>,
-    ) -> EventData<PlayerInteractEvent> {
+    async fn handle(&self, _server: Server, event: EventRef<'_, PlayerInteractEvent>) {
         if !self.enabled() {
-            return event;
+            return;
         }
 
         let config: EnderchestConfig =
             ConfigManager::get().map_or_else(Default::default, |cm| cm.mechanics.enderchest);
 
-        let action = InteractAction::from(event.action);
+        let Ok(data) = event.get() else { return };
+
+        let action = InteractAction::from(data.action);
         if !action.matches_config(&config.actions) {
-            return event;
+            return;
         }
 
-        let hand = [MirrorHand::Right, MirrorHand::Left].into_iter().find(|h| {
-            event
-                .player
-                .get_item_in_hand((*h).into())
-                .is_some_and(|item| item.is_item(Item::EnderChest))
-        });
+        let mut hand = None;
+        for h in [MirrorHand::Right, MirrorHand::Left] {
+            if let Some(item) = data.player.get_item_in_hand(h.into())
+                && item.get_registry_key().await == "minecraft:ender_chest"
+            {
+                hand = Some(h);
+                break;
+            }
+        }
 
         let Some(hand) = hand else {
-            return event;
+            return;
         };
 
         if !hand.matches_config(&config.hand) {
-            return event;
+            return;
         }
 
-        let gamemode = GameMode::from(event.player.get_gamemode());
+        let gamemode = GameMode::from(data.player.get_gamemode());
         if !gamemode.matches_config(&config.gamemodes) {
-            return event;
+            return;
         }
 
-        if !event.player.has_permission(PERM_ENDERCHEST) {
-            return event;
+        if !data
+            .player
+            .has_permission(PERM_ENDERCHEST.to_string())
+            .await
+        {
+            return;
         }
 
-        event.player.open_ender_chest();
-        event.cancelled = true;
+        data.player.open_ender_chest().await;
 
-        event
+        let _ = event.set(PlayerInteractEvent {
+            cancelled: true,
+            ..data
+        });
     }
 }
 

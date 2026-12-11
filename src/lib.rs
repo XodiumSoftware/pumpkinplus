@@ -88,35 +88,52 @@ pub struct PumpkinPlus {}
 
 impl PumpkinPlus {
     /// Registers all modules and their commands/permissions.
-    fn register_modules(context: &Context) {
-        let modules: Vec<&dyn Module> = vec![
-            &Griefing,
-            &Silence,
-            &SpawnEgg,
-            &Tameable,
-            &Anvil,
-            &Condense,
-            &Enderchest,
-            &Head,
-            &Locator,
-            &Nickname,
-            &Messages,
-            &Xp,
-            &Tablist,
-            &Openable,
-        ];
-        let enabled_modules = modules.iter().filter(|m| m.enabled()).count();
+    ///
+    /// Each module is registered inline rather than through a `Vec<&dyn Module>`: an async
+    /// trait method makes the `Module` trait not dyn-compatible, so the list is expanded here
+    /// and the enabled count is taken from the same set of `enabled()` calls.
+    async fn register_modules(context: &Context) {
+        let enabled_modules = [
+            Griefing.enabled(),
+            Silence.enabled(),
+            SpawnEgg.enabled(),
+            Tameable.enabled(),
+            Anvil.enabled(),
+            Condense.enabled(),
+            Enderchest.enabled(),
+            Head.enabled(),
+            Locator.enabled(),
+            Nickname.enabled(),
+            Messages.enabled(),
+            Xp.enabled(),
+            Tablist.enabled(),
+            Openable.enabled(),
+        ]
+        .into_iter()
+        .filter(|enabled| *enabled)
+        .count();
 
-        let mut module_total_ms = 0u128;
-        for module in modules {
-            let start = Instant::now();
-            module.register(context);
-            module_total_ms += start.elapsed().as_millis();
-        }
+        let start = Instant::now();
+
+        Griefing.register(context).await;
+        Silence.register(context).await;
+        SpawnEgg.register(context).await;
+        Tameable.register(context).await;
+        Anvil.register(context).await;
+        Condense.register(context).await;
+        Enderchest.register(context).await;
+        Head.register(context).await;
+        Locator.register(context).await;
+        Nickname.register(context).await;
+        Messages.register(context).await;
+        Xp.register(context).await;
+        Tablist.register(context).await;
+        Openable.register(context).await;
 
         info!(
             "Registered: {} module(s) | Took {}ms",
-            enabled_modules, module_total_ms
+            enabled_modules,
+            start.elapsed().as_millis()
         );
     }
 }
@@ -143,16 +160,20 @@ impl Plugin for PumpkinPlus {
         }
     }
 
-    fn on_load(&self, context: Context) -> pumpkin_plugin_api::Result<()> {
+    async fn on_load(&self, context: Context) -> pumpkin_plugin_api::Result<()> {
         ConfigManager::load(&context);
 
-        Self::register_modules(&context);
+        Self::register_modules(&context).await;
 
         info!("Pumpkin+ loaded. NICE TO CYA!");
         Ok(())
     }
 
-    fn on_unload(&self, _context: Context) -> pumpkin_plugin_api::Result<()> {
+    #[expect(
+        clippy::unused_async_trait_impl,
+        reason = "Plugin::on_unload is async by the trait; this body only logs"
+    )]
+    async fn on_unload(&self, _context: Context) -> pumpkin_plugin_api::Result<()> {
         info!("Pumpkin+ unloaded. CYA NEXT TIME!");
         Ok(())
     }
@@ -160,17 +181,11 @@ impl Plugin for PumpkinPlus {
 
 /// The plugin entry point the host calls by export name.
 ///
-/// The body is a macro expansion, so the generated `__init_plugin` cannot carry
-/// its own rustdoc. The expectation is scoped to this module rather than the
-/// invocation, because an attribute on a macro call does not reach what it
-/// expands to.
+/// The body is a macro expansion, and the macro documents the `__init_plugin` it generates,
+/// so no `missing_docs` expectation is needed on this module any more.
 ///
 /// The module is `pub` because the expansion defines `pub extern "C" fn
 /// __init_plugin`, and the host calls it by export name.
-#[expect(
-    missing_docs,
-    reason = "the generated __init_plugin is documented by the macro, not here"
-)]
 pub mod entry {
     use super::PumpkinPlus;
 

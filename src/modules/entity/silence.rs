@@ -35,13 +35,13 @@
 
 use pumpkin_plugin_api::common::Position;
 use pumpkin_plugin_api::events::{
-    EventData, EventHandler, EventPriority, PlayerInteractEntityEvent,
+    EventHandler, EventPriority, EventRef, PlayerInteractEntityEvent,
 };
+use pumpkin_plugin_api::host::event::EntityInteractionAction;
 use pumpkin_plugin_api::java_packets::{CParticle, ClientboundPacket};
 use pumpkin_plugin_api::permission::{Permission, PermissionDefault};
-use pumpkin_plugin_api::wit::pumpkin::plugin::event::EntityInteractionAction;
 use pumpkin_plugin_api::world::{EntityType, Particle};
-use pumpkin_plugin_api::{Context, Item, ItemStackExt, Server};
+use pumpkin_plugin_api::{Context, Server};
 use serde::{Deserialize, Serialize};
 use tracing::debug;
 
@@ -83,63 +83,63 @@ impl Module for Silence {
 }
 
 impl EventHandler<PlayerInteractEntityEvent> for Silence {
-    fn handle(
-        &self,
-        _server: Server,
-        mut event: EventData<PlayerInteractEntityEvent>,
-    ) -> EventData<PlayerInteractEntityEvent> {
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one interaction path: match the hand, toggle silence, send the particle, consume the shard"
+    )]
+    async fn handle(&self, _server: Server, event: EventRef<'_, PlayerInteractEntityEvent>) {
         let config: SilenceConfig =
             ConfigManager::get().map_or_else(Default::default, |cm| cm.mechanics.silence);
 
         if !config.enabled {
-            return event;
+            return;
         }
 
-        if event.action != EntityInteractionAction::Interact {
-            return event;
+        let Ok(data) = event.get() else { return };
+
+        if data.action != EntityInteractionAction::Interact {
+            return;
         }
 
-        let Some(tool) = Item::from_registry_key(&config.tool_item) else {
-            return event;
-        };
-
-        let tool_match = [MirrorHand::Right, MirrorHand::Left]
-            .into_iter()
-            .filter(|h| h.matches_config(&config.hand))
-            .find_map(|h| {
-                event
-                    .player
-                    .get_item_in_hand(h.into())
-                    .filter(|stack| stack.is_item(tool))
-                    .map(|stack| (h, stack))
-            });
+        let mut tool_match = None;
+        for h in [MirrorHand::Right, MirrorHand::Left] {
+            if !h.matches_config(&config.hand) {
+                continue;
+            }
+            if let Some(stack) = data.player.get_item_in_hand(h.into())
+                && stack.get_registry_key().await == config.tool_item
+            {
+                tool_match = Some((h, stack));
+                break;
+            }
+        }
 
         let Some((hand, stack)) = tool_match else {
-            return event;
+            return;
         };
 
-        if !event.player.has_permission(PERM_SILENCE) {
-            return event;
+        if !data.player.has_permission(PERM_SILENCE.to_string()).await {
+            return;
         }
 
-        let Ok(target_id) = u32::try_from(event.entity_id) else {
-            return event;
+        let Ok(target_id) = u32::try_from(data.entity_id) else {
+            return;
         };
 
-        let world = event.player.get_world();
+        let world = data.player.get_world();
         let Some(entity) = world
             .get_entities()
             .into_iter()
             .find(|e| e.get_id() == target_id)
         else {
-            return event;
+            return;
         };
 
         if !entity.is_living()
             || entity.get_type() == EntityType::Player
             || is_monster(entity.get_type())
         {
-            return event;
+            return;
         }
 
         let now_silent = !entity.is_silent();
@@ -147,17 +147,17 @@ impl EventHandler<PlayerInteractEntityEvent> for Silence {
 
         let pos = entity.get_position();
 
-        if let Some(java) = event.player.as_java() {
+        if let Some(java) = data.player.as_java() {
             let (red, green, blue) = if now_silent {
                 (1.0_f32, 0.0_f32, 0.0_f32)
             } else {
                 (0.0_f32, 1.0_f32, 0.0_f32)
             };
-            let mut data = Vec::with_capacity(16);
-            data.extend_from_slice(&red.to_be_bytes());
-            data.extend_from_slice(&green.to_be_bytes());
-            data.extend_from_slice(&blue.to_be_bytes());
-            data.extend_from_slice(&1.0_f32.to_be_bytes());
+            let mut data_bytes = Vec::with_capacity(16);
+            data_bytes.extend_from_slice(&red.to_be_bytes());
+            data_bytes.extend_from_slice(&green.to_be_bytes());
+            data_bytes.extend_from_slice(&blue.to_be_bytes());
+            data_bytes.extend_from_slice(&1.0_f32.to_be_bytes());
 
             let packet = ClientboundPacket::CParticle(CParticle {
                 force_spawn: false,
@@ -167,11 +167,11 @@ impl EventHandler<PlayerInteractEntityEvent> for Silence {
                 max_speed: PARTICLE_MAX_SPEED,
                 particle_count: PARTICLE_COUNT,
                 particle_id: i32::from(Particle::Dust as u8),
-                data,
+                data: data_bytes,
             });
-            java.send_packet(&packet);
+            java.send_packet(packet).await;
         } else {
-            event.player.spawn_particles(
+            data.player.spawn_particles(
                 Particle::Dust,
                 pos,
                 PARTICLE_COUNT as u32,
@@ -180,28 +180,29 @@ impl EventHandler<PlayerInteractEntityEvent> for Silence {
             );
         }
 
-        let gamemode = GameMode::from(event.player.get_gamemode());
+        let gamemode = GameMode::from(data.player.get_gamemode());
         if matches!(gamemode, GameMode::Survival | GameMode::Adventure) {
-            let count = stack.get_count();
+            let count = stack.get_count().await;
             if count > 1 {
-                stack.set_count(count - 1);
-                event.player.set_item_in_hand(hand.into(), Some(stack));
+                stack.set_count(count - 1).await;
+                data.player.set_item_in_hand(hand.into(), Some(stack)).await;
             } else {
-                event.player.set_item_in_hand(hand.into(), None);
+                data.player.set_item_in_hand(hand.into(), None).await;
             }
         }
 
-        event.cancelled = true;
-
         debug!(
             "Silence: player {} toggled silent={} for entity {} ({:?})",
-            event.player.get_name(),
+            data.player.get_name(),
             now_silent,
-            event.entity_id,
+            data.entity_id,
             entity.get_type(),
         );
 
-        event
+        let _ = event.set(PlayerInteractEntityEvent {
+            cancelled: true,
+            ..data
+        });
     }
 }
 

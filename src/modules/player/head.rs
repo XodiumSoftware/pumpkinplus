@@ -37,7 +37,7 @@
 
 use crate::config::ConfigManager;
 use crate::modules::module::Module;
-use pumpkin_plugin_api::events::{EventData, EventHandler, EventPriority, PlayerDeathEvent};
+use pumpkin_plugin_api::events::{EventHandler, EventPriority, EventRef, PlayerDeathEvent};
 use pumpkin_plugin_api::permission::{Permission, PermissionDefault};
 use pumpkin_plugin_api::{Context, Server};
 use serde::{Deserialize, Serialize};
@@ -71,39 +71,33 @@ impl Module for Head {
 }
 
 impl EventHandler<PlayerDeathEvent> for Head {
-    fn handle(
-        &self,
-        _server: Server,
-        event: EventData<PlayerDeathEvent>,
-    ) -> EventData<PlayerDeathEvent> {
+    async fn handle(&self, _server: Server, event: EventRef<'_, PlayerDeathEvent>) {
         if !self.enabled() {
-            return event;
+            return;
         }
 
-        if !event.player.has_permission(PERM_HEAD_DROP) {
-            return event;
+        let Ok(data) = event.get() else { return };
+
+        if data.player.has_permission(PERM_HEAD_DROP.to_string()).await {
+            // TODO: Implement the actual head drop once the following plugin APIs
+            // exist:
+            //   1. Random source (for the 1% roll). `rand` does not run under WASI
+            //      without a host-provided entropy source; a `Context.random_f32()`
+            //      host call would suffice.
+            //   2. `Player.game_profile()` (or equivalent) returning the player's
+            //      UUID + skin properties so we can build a `Profile` component.
+            //   3. `ItemStack.with_profile(profile)` (or a profile component setter)
+            //      so the skull renders the dead player's skin.
+            //   4. `World.drop_item_at(pos, stack)` to spawn the head at the death
+            //      location (or an `add_drops` field on `PlayerDeathEvent`).
+            //
+            // Reference (IllyriaPlus):
+            //   if rand.nextDouble() < 0.01 {
+            //       let head = ItemStack(Material.PLAYER_HEAD);
+            //       head.setData(ResolvableProfile(player.profile()));
+            //       world.dropItem(player.location(), head);
+            //   }
         }
-
-        // TODO: Implement the actual head drop once the following plugin APIs
-        // exist:
-        //   1. Random source (for the 1% roll). `rand` does not run under WASI
-        //      without a host-provided entropy source; a `Context.random_f32()`
-        //      host call would suffice.
-        //   2. `Player.game_profile()` (or equivalent) returning the player's
-        //      UUID + skin properties so we can build a `Profile` component.
-        //   3. `ItemStack.with_profile(profile)` (or a profile component setter)
-        //      so the skull renders the dead player's skin.
-        //   4. `World.drop_item_at(pos, stack)` to spawn the head at the death
-        //      location (or an `add_drops` field on `PlayerDeathEvent`).
-        //
-        // Reference (IllyriaPlus):
-        //   if rand.nextDouble() < 0.01 {
-        //       let head = ItemStack(Material.PLAYER_HEAD);
-        //       head.setData(ResolvableProfile(player.profile()));
-        //       world.dropItem(player.location(), head);
-        //   }
-
-        event
     }
 }
 

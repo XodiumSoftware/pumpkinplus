@@ -20,7 +20,7 @@ pub(crate) use crate::modules::server::tablist::TablistConfig;
 pub(crate) use crate::modules::world::openable::OpenableConfig;
 use pumpkin_plugin_api::Context;
 use pumpkin_plugin_api::command::Command;
-use pumpkin_plugin_api::events::{EventHandler, EventPriority, FromIntoEvent};
+use pumpkin_plugin_api::events::{EventKind, EventPriority};
 use pumpkin_plugin_api::permission::Permission;
 use serde::{Deserialize, Serialize};
 use tracing::error;
@@ -57,29 +57,30 @@ pub(crate) trait Module {
     /// module handles. No-op by default.
     fn events(&self, _context: &Context) {}
 
-    /// Registers `Self` as the handler for event `T` and panics on failure.
+    /// Registers `Self::default()` as the handler for event `T`.
     ///
     /// This is a thin wrapper around [`Context::register_event_handler`] that
-    /// supplies the module-specific error message so individual modules don't
-    /// have to repeat it.
-    fn register_event<T>(&self, context: &Context, priority: EventPriority, ignore_cancelled: bool)
+    /// supplies the module's own priority and blocking flag. Registration hands
+    /// back the handler id directly and cannot fail, so there is no error to
+    /// report.
+    fn register_event<T>(&self, context: &Context, priority: EventPriority, blocking: bool)
     where
-        T: FromIntoEvent + Send + Sync + 'static,
-        Self: EventHandler<T> + Default + Send + Sync + 'static,
+        T: EventKind + 'static,
+        Self: pumpkin_plugin_api::events::EventHandler<T> + Default + Send + Sync + 'static,
     {
-        context
-            .register_event_handler::<T, _>(Self::default(), priority, ignore_cancelled)
-            .expect("failed to register event handler");
+        context.register_event_handler::<T, _>(Self::default(), priority, blocking);
     }
 
     /// Registers this module's event handlers and commands with the server.
     ///
-    /// Calls [`Module::events`](Module::events), registers each permission node
-    /// from [`Module::perms`] with the server, then registers each command from
+    /// Calls [`Module::events`], registers each permission node from
+    /// [`Module::perms`] with the server, then registers each command from
     /// [`Module::cmds`]. Commands are registered without a server-side permission
     /// gate; they self-enforce their permissions inside [`CommandHandler::handle`]
     /// via `sender.has_permission(server, node)`.
-    fn register(&self, context: &Context) {
+    ///
+    /// `async` because `Context::register_command` is.
+    async fn register(&self, context: &Context) {
         if !self.enabled() {
             return;
         }
@@ -90,7 +91,7 @@ pub(crate) trait Module {
             }
         }
         for cmd in self.cmds() {
-            context.register_command(cmd, "");
+            context.register_command(cmd, String::new()).await;
         }
     }
 }

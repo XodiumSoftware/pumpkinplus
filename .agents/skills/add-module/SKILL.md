@@ -38,7 +38,7 @@ Every module file follows this item order (per `AGENTS.md` code style):
 7. Helper fns (private, at bottom, before the local config struct)
 8. `{Name}Config` struct at bottom
 
-Event handlers use `impl EventHandler<T> for {Name}` + `fn handle(&self, server: Server, event: EventData<T>) -> EventData<T>` and are registered in `events()` via `self.register_event::<T>(context, EventPriority::Normal, true);`.
+Event handlers use `impl EventHandler<T> for {Name}` + `async fn handle(&self, server: Server, event: EventRef<'_, T>)` (read with `event.get()`, write with `event.set(..)`) and are registered in `events()` via `self.register_event::<T>(context, EventPriority::Normal, true);`.
 
 Never log with `println!` — use `tracing::{info, debug, error}`.
 
@@ -68,4 +68,4 @@ Never log with `println!` — use `tracing::{info, debug, error}`.
 6. Wire into `src/lib.rs`:
     - Add `pub(crate) mod {name};` inside `mod modules { mod {category} { ... } }`, alphabetical.
     - Add `use crate::modules::{category}::{name}::{Name};` with the other imports.
-    - Add `&{Name},` to the `modules` vec inside `register_modules`, keeping existing ordering style.
+    - In `register_modules`, add `{Name}.enabled(),` to the `enabled_modules` count array and `{Name}.register(context).await;` to the registration lines (the `Module` trait is not dyn-compatible, so there is no `modules` vec to append to).

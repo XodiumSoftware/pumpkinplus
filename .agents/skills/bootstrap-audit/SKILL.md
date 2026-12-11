@@ -19,9 +19,9 @@ For each of these folders, list the `.rs` files (excluding the trait file) and c
 
 ### 2. Registration vs. declaration
 
-Each declared module whose trait has server-side registration must appear in the right vec in `src/lib.rs`:
+Each declared module whose trait has server-side registration must appear in the right place in `src/lib.rs`:
 
-- Modules → `PumpkinPlus::register_modules` `modules: Vec<&dyn Module>`
+- Modules → a `{Name}.register(context).await;` line (and its `{Name}.enabled(),` in the count array) inside `PumpkinPlus::register_modules`; there is no `modules` vec
 
 Flag any declared-but-unregistered module, and any registered-but-nonexistent import (stale wiring).
 

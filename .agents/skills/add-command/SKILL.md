@@ -38,7 +38,7 @@ Reference implementation: `src/modules/player/nickname.rs`.
 2. Implement a `struct {Name}Executor;` + `impl CommandHandler for {Name}Executor` below the `impl Module` block:
     ```rust
     impl CommandHandler for {Name}Executor {
-        fn handle(
+        async fn handle(
             &self,
             sender: CommandSender,
             _server: Server,
@@ -68,6 +68,7 @@ Reference implementation: `src/modules/player/nickname.rs`.
 
 ## Important Constraints
 
+- `CommandHandler::handle` is `async` — `await` any host call inside it (`sender.has_permission(node).await`, `player.send_system_message(..)`, teleport, inventory writes, persistent-data reads/writes).
 - `cmds()` and `perms()` are paired **by index** in `Module::register` — the Nth permission belongs to the Nth command. Keep both vecs in the same order, and keep them aligned when adding/removing entries.
 - Reading an argument: `args.get_value("{arg_name}")` returns an enum; destructure with the `(Arg::Simple(x) | Arg::Msg(x))` or-pattern to treat both shapes the same.
 - `sender.as_player()` returns `Option<Player>` — commands that require a player should return `CommandError::PermissionDenied` for console senders (existing convention).

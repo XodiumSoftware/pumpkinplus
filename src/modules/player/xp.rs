@@ -40,7 +40,7 @@
 
 use crate::config::ConfigManager;
 use crate::modules::module::Module;
-use pumpkin_plugin_api::events::{EventData, EventHandler, EventPriority, PlayerInteractEvent};
+use pumpkin_plugin_api::events::{EventHandler, EventPriority, EventRef, PlayerInteractEvent};
 use pumpkin_plugin_api::permission::{Permission, PermissionDefault};
 use pumpkin_plugin_api::{Context, Server};
 use serde::{Deserialize, Serialize};
@@ -78,37 +78,31 @@ impl Module for Xp {
 }
 
 impl EventHandler<PlayerInteractEvent> for Xp {
-    fn handle(
-        &self,
-        _server: Server,
-        event: EventData<PlayerInteractEvent>,
-    ) -> EventData<PlayerInteractEvent> {
+    async fn handle(&self, _server: Server, event: EventRef<'_, PlayerInteractEvent>) {
         if !self.enabled() {
-            return event;
+            return;
         }
 
-        if !event.player.has_permission(PERM_XP_BOTTLE) {
-            return event;
+        let Ok(data) = event.get() else { return };
+
+        if data.player.has_permission(PERM_XP_BOTTLE.to_string()).await {
+            // TODO: Implement the XP-to-bottle conversion once the following plugin
+            // APIs exist:
+            //   1. Check the clicked block is an enchanting table. `block_state_to_info`
+            //      gives us the block name for comparison, but we also need the
+            //      interact event to include `clicked_pos` for right-click-block.
+            //   2. Confirm the player is holding a `glass_bottle` in the used hand.
+            //      `Player.get_item_in_hand(Hand)` exists, so this part is ready.
+            //   3. `Player.get_experience()` returning total XP points (not the
+            //      level integer). Required because partial progress into the next
+            //      level must count toward the 11-XP cost.
+            //   4. `Player.give_exp(-11)` (negative to deduct) or a dedicated
+            //      `take_exp(amount)`.
+            //   5. Add an `experience_bottle` `ItemStack` to the player's inventory,
+            //      dropping it at their feet via `World.drop_item_at()` if full.
+            //
+            // Reference (IllyriaPlus): player takes 11 XP -> receives bottle.
         }
-
-        // TODO: Implement the XP-to-bottle conversion once the following plugin
-        // APIs exist:
-        //   1. Check the clicked block is an enchanting table. `block_state_to_info`
-        //      gives us the block name for comparison, but we also need the
-        //      interact event to include `clicked_pos` for right-click-block.
-        //   2. Confirm the player is holding a `glass_bottle` in the used hand.
-        //      `Player.get_item_in_hand(Hand)` exists, so this part is ready.
-        //   3. `Player.get_experience()` returning total XP points (not the
-        //      level integer). Required because partial progress into the next
-        //      level must count toward the 11-XP cost.
-        //   4. `Player.give_exp(-11)` (negative to deduct) or a dedicated
-        //      `take_exp(amount)`.
-        //   5. Add an `experience_bottle` `ItemStack` to the player's inventory,
-        //      dropping it at their feet via `World.drop_item_at()` if full.
-        //
-        // Reference (IllyriaPlus): player takes 11 XP -> receives bottle.
-
-        event
     }
 }
 

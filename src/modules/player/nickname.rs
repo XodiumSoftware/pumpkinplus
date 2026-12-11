@@ -30,7 +30,7 @@ use pumpkin_plugin_api::{
     command::{Command, CommandError, CommandNode, CommandSender, ConsumedArgs},
     command_wit::{Arg, ArgumentType, StringType},
     commands::CommandHandler,
-    events::{EventData, EventHandler, EventPriority, PlayerJoinEvent},
+    events::{EventHandler, EventPriority, EventRef, PlayerJoinEvent},
     permission::{Permission, PermissionDefault},
     player::Player,
     text::TextComponent,
@@ -87,13 +87,13 @@ impl Module for Nickname {
 struct NicknameExecutor;
 
 impl CommandHandler for NicknameExecutor {
-    fn handle(
+    async fn handle(
         &self,
         sender: CommandSender,
-        server: Server,
+        _server: Server,
         args: ConsumedArgs,
     ) -> Result<i32, CommandError> {
-        if !sender.has_permission(&server, PERM_NICKNAME) {
+        if !sender.has_permission(PERM_NICKNAME.to_string()).await {
             return Err(CommandError::PermissionDenied);
         }
 
@@ -105,14 +105,18 @@ impl CommandHandler for NicknameExecutor {
         };
 
         if nickname.is_empty() || nickname.eq_ignore_ascii_case("clear") {
-            player.remove_custom_data(DATA_NAMESPACE, NICKNAME_KEY);
+            player
+                .remove_custom_data(DATA_NAMESPACE, NICKNAME_KEY)
+                .await;
             update_player(&player, None);
             player.send_system_message(
                 parse_minimessage("<yellow>Nickname cleared.</yellow>"),
                 false,
             );
         } else {
-            player.set_string(DATA_NAMESPACE, NICKNAME_KEY, &nickname);
+            player
+                .set_string(DATA_NAMESPACE, NICKNAME_KEY, &nickname)
+                .await;
             update_player(&player, Some(&nickname));
             player.send_system_message(
                 parse_minimessage(&format!("<yellow>Nickname updated to:</yellow> {nickname}")),
@@ -125,20 +129,18 @@ impl CommandHandler for NicknameExecutor {
 }
 
 impl EventHandler<PlayerJoinEvent> for Nickname {
-    fn handle(
-        &self,
-        _server: Server,
-        event: EventData<PlayerJoinEvent>,
-    ) -> EventData<PlayerJoinEvent> {
+    async fn handle(&self, _server: Server, event: EventRef<'_, PlayerJoinEvent>) {
         if !self.enabled() {
-            return event;
+            return;
         }
 
-        if let Some(nickname) = event.player.get_string(DATA_NAMESPACE, NICKNAME_KEY) {
-            update_player(&event.player, Some(&nickname));
-        }
+        let Ok(data) = event.get() else {
+            return;
+        };
 
-        event
+        if let Some(nickname) = data.player.get_string(DATA_NAMESPACE, NICKNAME_KEY).await {
+            update_player(&data.player, Some(&nickname));
+        }
     }
 }
 

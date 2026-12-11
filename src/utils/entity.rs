@@ -1,7 +1,7 @@
 //! Entity lookup helpers.
 
+use pumpkin_plugin_api::EntityType;
 use pumpkin_plugin_api::Server;
-use pumpkin_plugin_api::world::EntityType;
 
 /// Looks up an entity's type by its runtime ID across all loaded worlds.
 #[must_use]

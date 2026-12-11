@@ -1,6 +1,6 @@
 //! Block state manipulation helpers.
 
-use pumpkin_plugin_api::world::{Block, BlockStateInfo, resolve_block_state};
+use pumpkin_plugin_api::world::{BlockStateInfo, get_block_from_state_id, resolve_block_state};
 
 /// Checks whether the block described by `info` is an openable structure
 /// (door, trapdoor, or fence gate).
@@ -40,7 +40,7 @@ pub(crate) fn door_open_pair(info: &BlockStateInfo) -> Option<(u16, u16)> {
     value.push_str("true");
 
     let open_id = resolve_block_state(&info.name, &properties)?;
-    let block = Block::from_state_id(open_id)?;
+    let block = get_block_from_state_id(open_id)?;
     if block.state_ids.len() != 2 {
         return None;
     }

@@ -46,9 +46,10 @@ use crate::modules::module::Module;
 use crate::utils::block::{door_open_pair, is_door, is_openable};
 use crate::{GameMode, InteractAction};
 use pumpkin_plugin_api::common::Hand;
-use pumpkin_plugin_api::events::{EventData, EventHandler, EventPriority, PlayerInteractEvent};
+use pumpkin_plugin_api::events::{EventHandler, EventPriority, EventRef, PlayerInteractEvent};
+use pumpkin_plugin_api::host::world::BlockFlags;
 use pumpkin_plugin_api::permission::{Permission, PermissionDefault};
-use pumpkin_plugin_api::world::{BlockFlags, BlockPos, World, block_state_to_info};
+use pumpkin_plugin_api::world::{BlockPos, World, block_state_to_info};
 use pumpkin_plugin_api::{Context, Server};
 use serde::{Deserialize, Serialize};
 
@@ -94,82 +95,82 @@ impl Module for Openable {
 }
 
 impl EventHandler<PlayerInteractEvent> for Openable {
-    fn handle(
-        &self,
-        _server: Server,
-        event: EventData<PlayerInteractEvent>,
-    ) -> EventData<PlayerInteractEvent> {
+    async fn handle(&self, _server: Server, event: EventRef<'_, PlayerInteractEvent>) {
         if !self.enabled() {
-            return event;
+            return;
         }
+
+        let Ok(data) = event.get() else {
+            return;
+        };
 
         let config: OpenableConfig =
             ConfigManager::get().map_or_else(Default::default, |cm| cm.mechanics.openable);
 
-        let action = InteractAction::from(event.action);
+        let action = InteractAction::from(data.action);
 
         if config.knock_enabled && action.matches_config(&config.knock_actions) {
-            if !event.player.has_permission(PERM_KNOCK) {
-                return event;
+            if !data.player.has_permission(PERM_KNOCK.to_string()).await {
+                return;
             }
-            return handle_knock(event, &config);
+            handle_knock(&event, data, &config);
+            return;
         }
 
         if config.sync_enabled && action.matches_config(&config.sync_actions) {
-            if !event.player.has_permission(PERM_SYNC) {
-                return event;
+            if !data.player.has_permission(PERM_SYNC.to_string()).await {
+                return;
             }
-            return handle_sync(event, &config);
+            handle_sync(&event, data, &config).await;
         }
-
-        event
     }
 }
 
 /// Handles the double-door sync interaction.
-fn handle_sync(
-    mut event: EventData<PlayerInteractEvent>,
+async fn handle_sync(
+    event: &EventRef<'_, PlayerInteractEvent>,
+    data: PlayerInteractEvent,
     config: &OpenableConfig,
-) -> EventData<PlayerInteractEvent> {
-    let gamemode = GameMode::from(event.player.get_gamemode());
+) {
+    let gamemode = GameMode::from(data.player.get_gamemode());
     if !gamemode.matches_config(&config.sync_gamemodes) {
-        return event;
+        return;
     }
 
-    if config.sync_sneaking_required && !event.player.as_entity().is_sneaking() {
-        return event;
+    if config.sync_sneaking_required && !data.player.as_entity().is_sneaking() {
+        return;
     }
 
-    let Some(clicked_pos) = event.clicked_pos else {
-        return event;
+    let Some(clicked_pos) = data.clicked_pos else {
+        return;
     };
 
-    let world = event.player.get_world();
+    let world = data.player.get_world();
 
     let clicked_state_id = world.get_block_state_id(clicked_pos);
     let Some(clicked_info) = block_state_to_info(clicked_state_id) else {
-        return event;
+        return;
     };
 
     if !is_door(&clicked_info) {
-        return event;
+        return;
     }
 
     let Some(adjacent_pos) = find_adjacent_door(&world, clicked_pos) else {
-        return event;
+        return;
     };
 
     let adjacent_state_id = world.get_block_state_id(adjacent_pos);
     let Some(adjacent_info) = block_state_to_info(adjacent_state_id) else {
-        return event;
+        return;
     };
 
     if !is_door(&adjacent_info) {
-        return event;
+        return;
     }
 
     let Some((closed_id, open_id)) = door_open_pair(&clicked_info) else {
-        return event;
+        return;
     };
 
     let target_id = if clicked_state_id == closed_id {
@@ -177,10 +178,13 @@ fn handle_sync(
     } else if clicked_state_id == open_id {
         closed_id
     } else {
-        return event;
+        return;
     };
 
-    event.cancelled = true;
+    let _ = event.set(PlayerInteractEvent {
+        cancelled: true,
+        ..data
+    });
 
     let flags = BlockFlags::NOTIFY_NEIGHBORS | BlockFlags::NOTIFY_LISTENERS;
 
@@ -189,49 +193,51 @@ fn handle_sync(
         (adjacent_pos, adjacent_state_id),
     ] {
         if current_id != target_id {
-            world.set_block_state(pos, target_id, flags);
+            world.set_block_state(pos, target_id, flags).await;
         }
     }
-
-    event
 }
 
 /// Handles the door-knock interaction.
 fn handle_knock(
-    mut event: EventData<PlayerInteractEvent>,
+    event: &EventRef<'_, PlayerInteractEvent>,
+    data: PlayerInteractEvent,
     config: &OpenableConfig,
-) -> EventData<PlayerInteractEvent> {
-    let gamemode = GameMode::from(event.player.get_gamemode());
+) {
+    let gamemode = GameMode::from(data.player.get_gamemode());
     if !gamemode.matches_config(&config.knock_gamemodes) {
-        return event;
+        return;
     }
 
-    let is_sneaking = event.player.as_entity().is_sneaking();
+    let is_sneaking = data.player.as_entity().is_sneaking();
     if config.knock_sneaking_required && !is_sneaking {
-        return event;
+        return;
     }
 
-    let hand_item = event.player.get_item_in_hand(Hand::Right);
+    let hand_item = data.player.get_item_in_hand(Hand::Right);
     if hand_item.is_some() {
-        return event;
+        return;
     }
 
-    let Some(clicked_pos) = event.clicked_pos else {
-        return event;
+    let Some(clicked_pos) = data.clicked_pos else {
+        return;
     };
 
-    let world = event.player.get_world();
+    let world = data.player.get_world();
 
     let clicked_state_id = world.get_block_state_id(clicked_pos);
     let Some(clicked_info) = block_state_to_info(clicked_state_id) else {
-        return event;
+        return;
     };
 
     if !is_openable(&clicked_info) {
-        return event;
+        return;
     }
 
-    event.cancelled = true;
+    let _ = event.set(PlayerInteractEvent {
+        cancelled: true,
+        ..data
+    });
 
     // TODO: still broken.
     // world.play_sound(
@@ -241,8 +247,6 @@ fn handle_knock(
     //     1.0,
     //     1.0,
     // );
-
-    event
 }
 
 /// Searches the four horizontal neighbors for another door block.

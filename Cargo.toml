@@ -1,6 +1,6 @@
 [package]
 name = "pumpkinplus"
-version = "0.0.6"
+version = "0.1.0"
 edition = "2024"
 authors = ["Xodium"]
 description = "Minecraft Pumpkin plugin that enhances the base gameplay"
@@ -10,12 +10,12 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-pumpkin-plugin-api = "0.2.1"
+pumpkin-plugin-api = { git = "https://github.com/Pumpkin-MC/Pumpkin" }
 minimessage-impl = "0.1.2"
 tracing = "0.1.44"
-serde = { version = "1.0.229", features = ["derive"] }
+serde = { version = "1.0.230", features = ["derive"] }
 config = { version = "0.15.27", default-features = false, features = ["toml"] }
-toml = "1.2.1"
+toml = "1.2.3+spec-1.1.0"
 
 [profile.release]
 lto = true

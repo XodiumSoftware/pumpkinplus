@@ -1,6 +1,6 @@
 //! Serde remote definition for the upstream `EntityType` enum.
 //!
-//! `pumpkin_plugin_api::world::EntityType` is generated from WIT and does not
+//! `pumpkin_plugin_api::EntityType` is generated from WIT and does not
 //! implement `Serialize`/`Deserialize`. This module defines a matching enum
 //! annotated with `#[serde(remote = "...")]`, which lets config fields hold
 //! the real upstream type while serde uses the local definition for conversion.
@@ -22,11 +22,11 @@
 use crate::mirror_enum;
 
 mirror_enum! {
-    /// Serde remote definition for `pumpkin_plugin_api::world::EntityType`.
+    /// Serde remote definition for `pumpkin_plugin_api::EntityType`.
     ///
     /// Covers all entity types exposed by the Pumpkin plugin API.
-    #[serde(remote = "pumpkin_plugin_api::world::EntityType")]
-    pub enum EntityTypeDef from pumpkin_plugin_api::world::EntityType {
+    #[serde(remote = "pumpkin_plugin_api::EntityType")]
+    pub enum EntityTypeDef from pumpkin_plugin_api::EntityType {
         AcaciaBoat,
         AcaciaChestBoat,
         Allay,
@@ -194,7 +194,7 @@ mirror_enum! {
 /// Helper module for serializing/deserializing `Vec<EntityType>` via the
 /// remote `EntityTypeDef` definition.
 pub(crate) mod entity_type_vec {
-    use pumpkin_plugin_api::world::EntityType;
+    use pumpkin_plugin_api::EntityType;
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
     /// Wrapper that serializes an upstream `EntityType` through `EntityTypeDef`.

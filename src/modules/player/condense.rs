@@ -69,7 +69,7 @@ use pumpkin_plugin_api::commands::CommandHandler;
 use pumpkin_plugin_api::permission::{Permission, PermissionDefault};
 use pumpkin_plugin_api::player::Player;
 use pumpkin_plugin_api::text::TextComponent;
-use pumpkin_plugin_api::{Item, ItemStack, ItemStackExt, Server};
+use pumpkin_plugin_api::{ItemStack, Server};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -130,10 +130,10 @@ struct CondenseExecutor {
 }
 
 impl CommandHandler for CondenseExecutor {
-    fn handle(
+    async fn handle(
         &self,
         sender: CommandSender,
-        server: Server,
+        _server: Server,
         _args: pumpkin_plugin_api::command::ConsumedArgs,
     ) -> Result<i32, CommandError> {
         let required_perm = if self.reverse {
@@ -141,12 +141,12 @@ impl CommandHandler for CondenseExecutor {
         } else {
             PERM_CONDENSE
         };
-        if !sender.has_permission(&server, required_perm) {
+        if !sender.has_permission(required_perm.to_string()).await {
             return Err(CommandError::PermissionDenied);
         }
 
         let player = sender.as_player().ok_or(CommandError::PermissionDenied)?;
-        let total = condense_inventory(&player, self.reverse);
+        let total = condense_inventory(&player, self.reverse).await;
 
         let message = if total > 0 {
             format!(
@@ -175,19 +175,20 @@ impl CommandHandler for CondenseExecutor {
     }
 }
 
-/// Map of item to block for condensing, or block to item for uncondensing.
-fn condensable_map(config: &CondenseConfig, reverse: bool) -> HashMap<Item, Item> {
+/// Map of item to block (or block to item) registry keys, for condensing or uncondensing.
+///
+/// Item identity is a registry-key string now that the API has no `Item` enum, so the pair is
+/// resolved by its `(item_id, block_id)` strings directly rather than through `from_registry_key`.
+fn condensable_map(config: &CondenseConfig, reverse: bool) -> HashMap<String, String> {
     config
         .condensable
         .iter()
-        .filter_map(|(item_id, block_id)| {
-            let item = Item::from_registry_key(item_id)?;
-            let block = Item::from_registry_key(block_id)?;
-            Some(if reverse {
-                (block, item)
+        .map(|(item_id, block_id)| {
+            if reverse {
+                (block_id.clone(), item_id.clone())
             } else {
-                (item, block)
-            })
+                (item_id.clone(), block_id.clone())
+            }
         })
         .collect()
 }
@@ -195,7 +196,7 @@ fn condensable_map(config: &CondenseConfig, reverse: bool) -> HashMap<Item, Item
 /// Condenses or uncondenses all applicable items in the player's inventory.
 ///
 /// Returns the total number of items condensed/uncondensed.
-fn condense_inventory(player: &Player, reverse: bool) -> u32 {
+async fn condense_inventory(player: &Player, reverse: bool) -> u32 {
     let config: CondenseConfig =
         ConfigManager::get().map_or_else(Default::default, |cm| cm.mechanics.condense);
 
@@ -209,15 +210,12 @@ fn condense_inventory(player: &Player, reverse: bool) -> u32 {
             continue;
         };
 
-        let Some(item_type) = item.get_item() else {
+        let item_key = item.get_registry_key().await;
+        let Some(target) = map.get(&item_key).cloned() else {
             continue;
         };
 
-        let Some(&target) = map.get(&item_type) else {
-            continue;
-        };
-
-        let count = item.get_count();
+        let count = item.get_count().await;
         let amount = count / CONDENSE_AMOUNT;
         if amount < 1 {
             continue;
@@ -227,12 +225,12 @@ fn condense_inventory(player: &Player, reverse: bool) -> u32 {
         let produced = u32::from(amount);
 
         if remaining > 0 {
-            item.set_count(remaining);
+            item.set_count(remaining).await;
         } else {
-            inventory.set_item(slot, None);
+            inventory.set_item(slot, None).await;
         }
 
-        add_items(&inventory, target, amount);
+        add_items(&inventory, &target, amount).await;
 
         total += produced;
     }
@@ -246,7 +244,11 @@ fn condense_inventory(player: &Player, reverse: bool) -> u32 {
 ///
 /// Since `World.drop_item()` is not available, overflow items are discarded
 /// instead of dropped. This is a limitation of the current Pumpkin API.
-fn add_items(inventory: &pumpkin_plugin_api::inventory::Inventory, item: Item, mut amount: u8) {
+async fn add_items(
+    inventory: &pumpkin_plugin_api::inventory::Inventory,
+    item: &str,
+    mut amount: u8,
+) {
     let max_stack = 64; // TODO: Get from item type
     let size = inventory.get_size();
 
@@ -258,16 +260,18 @@ fn add_items(inventory: &pumpkin_plugin_api::inventory::Inventory, item: Item, m
         match inventory.get_item(slot) {
             None => {
                 let add = amount.min(max_stack);
-                inventory.set_item(slot, Some(ItemStack::new(item.resource_location(), add)));
+                inventory
+                    .set_item(slot, Some(ItemStack::new(item, add)))
+                    .await;
                 amount -= add;
             }
             Some(existing) => {
-                if existing.get_item() == Some(item) {
-                    let existing_count = existing.get_count();
+                if existing.get_registry_key().await == item {
+                    let existing_count = existing.get_count().await;
                     let space = max_stack.saturating_sub(existing_count);
                     if space > 0 {
                         let add = amount.min(space);
-                        existing.set_count(existing_count + add);
+                        existing.set_count(existing_count + add).await;
                         amount -= add;
                     }
                 }

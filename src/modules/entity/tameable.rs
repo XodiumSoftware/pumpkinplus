@@ -6,20 +6,30 @@
 //!
 //! ## Status
 //!
-//! **Stub module** — The core logic is implemented but blocked by missing
-//! Pumpkin plugin APIs. The event handler is registered and will log debug
-//! information when triggered, but ownership transfer is not yet possible.
+//! **Partially implemented** — the target player is now resolved through APIs
+//! that exist (entity lookup, `Entity::get_type`, `Entity::get_uuid`). The actual
+//! ownership transfer is still blocked because the API cannot enumerate a
+//! player's leashed entities or re-leash a pet.
 //!
-//! ## Missing APIs
+//! ## Implemented pieces
 //!
-//! The following Pumpkin plugin APIs are required to complete this module:
+//! - Resolving the right-clicked entity from `event.entity_id` via
+//!   `World::get_entities()`
+//! - Confirming the target is a player (`EntityType::Player`) and reading its
+//!   UUID (`Entity::get_uuid`)
+//! - The lead-in-hand, hand-config, and permission gates
+//!
+//! ## Still-missing APIs
 //!
 //! | API | Purpose |
 //! |-----|---------|
-//! | `Entity.get_leashed_entities()` | Find entities currently leashed to a player |
-//! | `Mob.set_owner(uuid)` | Transfer pet ownership |
-//! | `Mob.set_leash_holder(entity)` | Re-leash the pet to the new owner |
-//! | Generic tameable check | Currently only `wolf-data`/`cat-data` have `is-tamed`; need generic `Tameable` trait |
+//! | `Player.get_leashed_entities()` | Find the pets currently leashed to the source player |
+//! | `Entity.set_leash_holder(entity)` | Re-leash the transferred pet to the target player |
+//!
+//! Once those exist, per pet: `Wolf`/`Cat::from_entity(&pet)` → `is_tamed()` &&
+//! `get_owner() == Some(source_uuid)` → `set_owner(Some(target_uuid))` →
+//! re-leash to the target. `Wolf`/`Cat` owner setters and `is_tamed` already
+//! exist; only the leash enumeration/hand-off is blocked.
 //!
 //! ## Permissions
 //!
@@ -47,8 +57,10 @@ use pumpkin_plugin_api::events::{
 };
 use pumpkin_plugin_api::host::event::EntityInteractionAction;
 use pumpkin_plugin_api::permission::Permission;
+use pumpkin_plugin_api::world::EntityType;
 use pumpkin_plugin_api::{Context, Server};
 use serde::{Deserialize, Serialize};
+use tracing::debug;
 
 /// Permission node required to transfer pet ownership with a lead.
 pub(crate) const PERM_TAMEABLE_TRANSFER: &str =
@@ -108,22 +120,54 @@ impl EventHandler<PlayerInteractEntityEvent> for Tameable {
             return;
         }
 
-        if data
+        if !data
             .player
             .has_permission(PERM_TAMEABLE_TRANSFER.to_string())
             .await
         {
-            // TODO: Implement once missing APIs are available:
-            //
-            // 1. Get the target entity from `event.entity_id`
-            // 2. Check if target is a player (entity type check)
-            // 3. Find source's leashed entities (needs `get_leashed_entities` API)
-            // 4. For each leashed entity:
-            //    a. Check if tamed and owned by source (needs generic tameable check or wolf/cat data)
-            //    b. Transfer ownership to target (needs `set_owner` API)
-            //    c. Re-leash to target (needs `set_leash_holder` API)
-            //    d. Cancel event to prevent default interaction
+            return;
         }
+
+        // Resolve the right-clicked entity and require it to be another player.
+        let Ok(target_id) = u32::try_from(data.entity_id) else {
+            return;
+        };
+        let Some(target) = data
+            .player
+            .get_world()
+            .get_entities()
+            .into_iter()
+            .find(|entity| entity.get_id() == target_id)
+        else {
+            return;
+        };
+        if target.get_type() != EntityType::Player {
+            return;
+        }
+
+        let source_id = data.player.get_id();
+        let target_uuid = target.get_uuid();
+        // `Uuid` is a WIT record without `PartialEq`, so compare its fields.
+        if source_id.high == target_uuid.high && source_id.low == target_uuid.low {
+            return;
+        }
+
+        // TODO: complete the transfer once the leash APIs exist. Everything
+        // else is available now:
+        //   for pet in data.player.get_leashed_entities() {        // missing API
+        //       for pet in ...::<Wolf/Cat> via EntityCastExt {
+        //           if pet.is_tamed() && pet.get_owner() == Some(source_id) {
+        //               pet.set_owner(Some(target_uuid));               // available
+        //               pet.set_leash_holder(&target);                 // missing API
+        //               let _ = event.set(PlayerInteractEntityEvent { cancelled: true, ..data });
+        //           }
+        //       }
+        //   }
+        debug!(
+            source = %source_id,
+            target = %target_uuid,
+            "tameable: player-to-player interaction; transfer pending leash APIs"
+        );
     }
 }
 

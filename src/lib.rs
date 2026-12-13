@@ -86,53 +86,41 @@ pub const PLUGIN_ID: &str = env!("CARGO_PKG_NAME");
 /// The `PumpkinPlus` plugin entry point.
 pub struct PumpkinPlus {}
 
+/// Registers each listed module and returns how many were enabled.
+///
+/// Expands to one `if <module>.enabled() { count += 1; <module>.register(..).await; }`
+/// block per module, so the module list is written exactly once. The `Module`
+/// trait's async `register` makes it not dyn-compatible, hence a macro rather than
+/// a `Vec<&dyn Module>`.
+macro_rules! register_modules {
+    ($context:expr, $($module:ident),* $(,)?) => {{
+        let mut enabled = 0usize;
+        $(
+            if $module.enabled() {
+                enabled += 1;
+                $module.register($context).await;
+            }
+        )*
+        enabled
+    }};
+}
+
 impl PumpkinPlus {
     /// Registers all modules and their commands/permissions.
     ///
-    /// Each module is registered inline rather than through a `Vec<&dyn Module>`: an async
-    /// trait method makes the `Module` trait not dyn-compatible, so the list is expanded here
-    /// and the enabled count is taken from the same set of `enabled()` calls.
+    /// The module list lives in a single place: [`register_modules!`] expands each
+    /// module so the enabled-count and the registration share one entry per module,
+    /// removing the risk of the two lists drifting apart.
     async fn register_modules(context: &Context) {
-        let enabled_modules = [
-            Griefing.enabled(),
-            Silence.enabled(),
-            SpawnEgg.enabled(),
-            Tameable.enabled(),
-            Anvil.enabled(),
-            Condense.enabled(),
-            Enderchest.enabled(),
-            Head.enabled(),
-            Locator.enabled(),
-            Nickname.enabled(),
-            Messages.enabled(),
-            Xp.enabled(),
-            Tablist.enabled(),
-            Openable.enabled(),
-        ]
-        .into_iter()
-        .filter(|enabled| *enabled)
-        .count();
-
         let start = Instant::now();
 
-        Griefing.register(context).await;
-        Silence.register(context).await;
-        SpawnEgg.register(context).await;
-        Tameable.register(context).await;
-        Anvil.register(context).await;
-        Condense.register(context).await;
-        Enderchest.register(context).await;
-        Head.register(context).await;
-        Locator.register(context).await;
-        Nickname.register(context).await;
-        Messages.register(context).await;
-        Xp.register(context).await;
-        Tablist.register(context).await;
-        Openable.register(context).await;
+        let enabled_modules = register_modules!(
+            context, Griefing, Silence, SpawnEgg, Tameable, Anvil, Condense, Enderchest, Head,
+            Locator, Nickname, Messages, Xp, Tablist, Openable,
+        );
 
         info!(
-            "Registered: {} module(s) | Took {}ms",
-            enabled_modules,
+            "Registered: {enabled_modules} module(s) | Took {}ms",
             start.elapsed().as_millis()
         );
     }

@@ -10,12 +10,15 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-pumpkin-plugin-api = "0.3.0+26.4-26.70"
+# The upstream release `0.3.0+26.4-26.70` encodes its supported MC/Pumpkin range
+# (`26.4`-`26.70`); the build-metadata suffix is dropped here because Cargo ignores
+# it in version requirements and warns about it on every build.
+pumpkin-plugin-api = "0.3.0"
 minimessage-impl = "0.1.2"
 tracing = "0.1.44"
 serde = { version = "1.0.230", features = ["derive"] }
 config = { version = "0.15.27", default-features = false, features = ["toml"] }
-toml = "1.2.3+spec-1.1.0"
+toml = "1.2.3"
 
 [profile.release]
 lto = true

@@ -10,9 +10,6 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-# The upstream release `0.3.0+26.4-26.70` encodes its supported MC/Pumpkin range
-# (`26.4`-`26.70`); the build-metadata suffix is dropped here because Cargo ignores
-# it in version requirements and warns about it on every build.
 pumpkin-plugin-api = "0.3.0"
 minimessage-impl = "0.1.2"
 tracing = "0.1.44"

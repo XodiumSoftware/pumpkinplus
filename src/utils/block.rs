@@ -48,3 +48,39 @@ pub(crate) fn door_open_pair(info: &BlockStateInfo) -> Option<(u16, u16)> {
 
     Some((closed_id, open_id))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{is_door, is_openable};
+    use pumpkin_plugin_api::world::BlockStateInfo;
+
+    fn info(name: &str) -> BlockStateInfo {
+        BlockStateInfo {
+            name: name.to_string(),
+            properties: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn doors_are_openable_and_doors() {
+        let door = info("minecraft:oak_door");
+        assert!(is_openable(&door));
+        assert!(is_door(&door));
+    }
+
+    #[test]
+    fn trapdoors_and_fence_gates_are_openable_but_not_doors() {
+        for name in ["minecraft:oak_trapdoor", "minecraft:oak_fence_gate"] {
+            let block = info(name);
+            assert!(is_openable(&block), "{name} should be openable");
+            assert!(!is_door(&block), "{name} should not be a door");
+        }
+    }
+
+    #[test]
+    fn plain_blocks_are_neither() {
+        let stone = info("minecraft:stone");
+        assert!(!is_openable(&stone));
+        assert!(!is_door(&stone));
+    }
+}

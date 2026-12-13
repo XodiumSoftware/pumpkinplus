@@ -211,3 +211,44 @@ fn named_color_to_rgb(color: NamedColor) -> RgbColor {
     };
     RgbColor { r, g, b }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::parse_color_arg;
+
+    fn rgb(input: &str) -> Option<(u8, u8, u8)> {
+        parse_color_arg(input).map(|c| (c.r, c.g, c.b))
+    }
+
+    #[test]
+    fn parses_named_color() {
+        assert_eq!(rgb("red"), Some((0xFF, 0x55, 0x55)));
+    }
+
+    #[test]
+    fn parses_bare_and_prefixed_hex() {
+        let expected = Some((0xFF, 0x88, 0x00));
+        assert_eq!(rgb("FF8800"), expected);
+        assert_eq!(rgb("#FF8800"), expected);
+    }
+
+    #[test]
+    fn parses_wrapped_and_prefixed_forms() {
+        let expected = Some((0x12, 0x34, 0x56));
+        assert_eq!(rgb("<#123456>"), expected);
+        assert_eq!(rgb("<color:#123456>"), expected);
+        assert_eq!(rgb("<colour:#123456>"), expected);
+        assert_eq!(rgb("<c:#123456>"), expected);
+        assert_eq!(rgb("<red>"), rgb("red"));
+    }
+
+    #[test]
+    fn blank_is_none() {
+        assert_eq!(rgb("   "), None);
+    }
+
+    #[test]
+    fn unrecognized_is_none() {
+        assert_eq!(rgb("definitely-not-a-color"), None);
+    }
+}

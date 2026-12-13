@@ -7,14 +7,14 @@
 - **MC Version:** Latest Pumpkin (tracks nightly)
 - **Language:** Rust (Edition 2024)
 - **Build Tool:** Cargo
-- **Output:** `pumpkinplus.wasm` (WASI Preview 2)
-- **Target:** `wasm32-wasip2`
+- **Output:** `pumpkinplus.wasm` (WASI Preview 3)
+- **Target:** `wasm32-wasip3`
 
 ## APIs & Tools
 
 | Category          | Technology                                                  | Purpose                          |
 | ----------------- | ----------------------------------------------------------- | -------------------------------- |
-| **Core API**      | [pumpkin-plugin-api](https://github.com/Pumpkin-MC/Pumpkin) | Minecraft server plugin API      |
+| **Core API**      | [pumpkin-plugin-api](https://crates.io/crates/pumpkin-plugin-api) | Minecraft server plugin API (crates.io) |
 | **Language**      | Rust 2024                                                   | Systems language                 |
 | **Build Tool**    | Cargo                                                       | Build automation                 |
 | **Serialization** | serde + json                                                | Config serialization             |
@@ -34,7 +34,8 @@
 - Events use `EventHandler<T>` trait with `EventPriority`
 - Commands use `CommandHandler` trait with `CommandNode` builder pattern
 - Plugin registered via `register_plugin!(PluginName)` macro
-- WASM target requires `wasm32-wasip2` toolchain
+- WASM target requires `wasm32-wasip3` toolchain
+- `pumpkin-plugin-api` is a **crates.io** dependency (not a git checkout). To adopt a newer API, bump the version in `Cargo.toml` and run `cargo update -p pumpkin-plugin-api`; the release version encodes the supported MC/Pumpkin range (e.g. `0.3.0+26.4-26.70`)
 
 ## Quick Commands
 
@@ -48,10 +49,10 @@ just build-copy
 just build
 
 # Generate documentation
-cargo doc --no-deps --target wasm32-wasip2
+cargo doc --no-deps --target wasm32-wasip3
 
 # Lint with pedantic lints enabled; every warning is treated as an error.
-cargo clippy --all-targets --all-features --target wasm32-wasip2 -- -W clippy::pedantic -D warnings
+cargo clippy --all-targets --all-features --target wasm32-wasip3 -- -W clippy::pedantic -D warnings
 ```
 
 ## Architecture Overview
@@ -147,7 +148,7 @@ src/
 - Event handlers are `async fn handle(&self, server: Server, event: EventRef<'_, T>)`; read the record with `event.get()` and write it back with `event.set(..)` (there is no `EventData<T>` wrapper any more)
 - The plugin API is **async**: `Plugin::on_load`/`on_unload`, `Module::register`, event handlers, command handlers, and the host setters they call (`has_permission`, `teleport`, `set_item`, `set_count`, `get_count`, `open_ender_chest`, persistent-data reads/writes, block setters) all `.await`
 - Release profile: LTO + strip for minimal WASM size
-- **Before checking API availability, run `cargo update` to fetch the latest `pumpkin-plugin-api` revision.** The API is git-tracked and may have added new events or types since the last local checkout.
+- **Before checking API availability, run `cargo update -p pumpkin-plugin-api`.** The API is published to crates.io (not git-tracked), so only new published releases expose new events or types; the release version encodes the supported MC/Pumpkin range.
 
 ### Code Style
 
@@ -246,7 +247,7 @@ To add a new module, follow these steps:
 9. In `src/lib.rs`:
     - Add `pub(crate) mod {module}` under the matching `modules::{category}` block
     - Add a `{Module}.register(context).await;` line (and its `enabled()` in the count array) in `register_modules`
-10. Run `cargo build --target wasm32-wasip2` to verify
+10. Run `cargo build --target wasm32-wasip3` to verify
 
 ## Memory System
 

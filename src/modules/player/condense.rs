@@ -144,26 +144,17 @@ impl CommandHandler for CondenseExecutor {
         let player = sender.as_player().ok_or(CommandError::PermissionDenied)?;
         let total = condense_inventory(&player, self.reverse).await;
 
-        let message = if total > 0 {
-            format!(
-                "{}Condensed {} item(s){}",
-                if self.reverse { "Un" } else { "" },
-                total,
-                if self.reverse {
-                    " from blocks"
-                } else {
-                    " into blocks"
-                }
-            )
+        // The two directions differ only in these strings; pick them once.
+        let (prefix, target, empty_verb) = if self.reverse {
+            ("Un", " from blocks", "uncondense")
         } else {
-            format!(
-                "Nothing to {}",
-                if self.reverse {
-                    "uncondense"
-                } else {
-                    "condense"
-                }
-            )
+            ("", " into blocks", "condense")
+        };
+
+        let message = if total > 0 {
+            format!("{prefix}Condensed {total} item(s){target}")
+        } else {
+            format!("Nothing to {empty_verb}")
         };
 
         player.send_system_message(TextComponent::text(&message), false);

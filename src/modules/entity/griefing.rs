@@ -38,7 +38,7 @@ pub(crate) struct Griefing;
 
 impl Module for Griefing {
     fn enabled(&self) -> bool {
-        ConfigManager::get().is_some_and(|cm| cm.mechanics.griefing.enabled)
+        ConfigManager::is_enabled(|m| m.griefing.enabled)
     }
 
     fn events(&self, context: &Context) {
@@ -62,8 +62,7 @@ impl EventHandler<EntityChangeBlockEvent> for Griefing {
                 .try_into()
                 .expect("entity id should fit in u32"),
         ) {
-            let config: GriefingConfig =
-                ConfigManager::get().map_or_else(Default::default, |cm| cm.mechanics.griefing);
+            let config: GriefingConfig = ConfigManager::section(|m| &m.griefing);
             if config.cancelled_entities.contains(&entity_type) {
                 let _ = event.set(EntityChangeBlockEvent {
                     cancelled: true,
@@ -89,8 +88,7 @@ impl EventHandler<EntityExplodeEvent> for Griefing {
                 .try_into()
                 .expect("entity id should fit in u32"),
         ) {
-            let config: GriefingConfig =
-                ConfigManager::get().map_or_else(Default::default, |cm| cm.mechanics.griefing);
+            let config: GriefingConfig = ConfigManager::section(|m| &m.griefing);
             if config.cancelled_entities.contains(&entity_type) {
                 let _ = event.set(EntityExplodeEvent {
                     cancelled: true,

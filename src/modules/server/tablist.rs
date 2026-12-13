@@ -43,7 +43,7 @@ pub(crate) struct Tablist;
 
 impl Module for Tablist {
     fn enabled(&self) -> bool {
-        ConfigManager::get().is_some_and(|cm| cm.mechanics.tablist.enabled)
+        ConfigManager::is_enabled(|m| m.tablist.enabled)
     }
 
     fn events(&self, context: &Context) {
@@ -75,8 +75,7 @@ impl Tablist {
 
     /// Refreshes the tab list header and footer for every online player.
     fn update_tablist_for_all_players(server: &Server) {
-        let config: TablistConfig =
-            ConfigManager::get().map_or_else(Default::default, |cm| cm.mechanics.tablist);
+        let config: TablistConfig = ConfigManager::section(|m| &m.tablist);
 
         if !config.enabled {
             return;
@@ -97,8 +96,7 @@ impl EventHandler<PlayerJoinEvent> for Tablist {
         let Ok(data) = event.get() else {
             return;
         };
-        let config: TablistConfig =
-            ConfigManager::get().map_or_else(Default::default, |cm| cm.mechanics.tablist);
+        let config: TablistConfig = ConfigManager::section(|m| &m.tablist);
 
         if !self.enabled() {
             return;

@@ -25,10 +25,10 @@
 //! chest portable.
 
 use crate::config::ConfigManager;
-use crate::modules::module::Module;
+use crate::modules::module::{Module, allow_permission};
 use crate::{GameMode, InteractAction, MirrorHand};
 use pumpkin_plugin_api::events::{EventHandler, EventPriority, EventRef, PlayerInteractEvent};
-use pumpkin_plugin_api::permission::{Permission, PermissionDefault};
+use pumpkin_plugin_api::permission::Permission;
 use pumpkin_plugin_api::player::Player;
 use pumpkin_plugin_api::{Context, Server};
 use serde::{Deserialize, Serialize};
@@ -42,16 +42,14 @@ pub(crate) struct Enderchest;
 
 impl Module for Enderchest {
     fn enabled(&self) -> bool {
-        ConfigManager::get().is_some_and(|cm| cm.mechanics.enderchest.enabled)
+        ConfigManager::is_enabled(|m| m.enderchest.enabled)
     }
 
     fn perms(&self) -> Vec<Permission> {
-        vec![Permission {
-            node: PERM_ENDERCHEST.into(),
-            description: "Allows opening the enderchest via the item interaction.".into(),
-            default: PermissionDefault::Allow,
-            children: Vec::new(),
-        }]
+        vec![allow_permission(
+            PERM_ENDERCHEST,
+            "Allows opening the enderchest via the item interaction.",
+        )]
     }
 
     fn events(&self, context: &Context) {
@@ -65,8 +63,7 @@ impl EventHandler<PlayerInteractEvent> for Enderchest {
             return;
         }
 
-        let config: EnderchestConfig =
-            ConfigManager::get().map_or_else(Default::default, |cm| cm.mechanics.enderchest);
+        let config: EnderchestConfig = ConfigManager::section(|m| &m.enderchest);
 
         let Ok(data) = event.get() else { return };
 

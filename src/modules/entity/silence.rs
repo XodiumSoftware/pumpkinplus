@@ -39,14 +39,14 @@ use pumpkin_plugin_api::events::{
 };
 use pumpkin_plugin_api::host::event::EntityInteractionAction;
 use pumpkin_plugin_api::java_packets::{CParticle, ClientboundPacket};
-use pumpkin_plugin_api::permission::{Permission, PermissionDefault};
+use pumpkin_plugin_api::permission::Permission;
 use pumpkin_plugin_api::world::{EntityType, Particle};
 use pumpkin_plugin_api::{Context, Server};
 use serde::{Deserialize, Serialize};
 use tracing::debug;
 
 use crate::config::ConfigManager;
-use crate::modules::module::Module;
+use crate::modules::module::{Module, allow_permission};
 use crate::{GameMode, MirrorHand};
 
 /// Permission node required to silence mobs with the configured tool item.
@@ -65,16 +65,14 @@ pub(crate) struct Silence;
 
 impl Module for Silence {
     fn enabled(&self) -> bool {
-        ConfigManager::get().is_some_and(|cm| cm.mechanics.silence.enabled)
+        ConfigManager::is_enabled(|m| m.silence.enabled)
     }
 
     fn perms(&self) -> Vec<Permission> {
-        vec![Permission {
-            node: PERM_SILENCE.into(),
-            description: "Allows toggling mob silence with the configured tool item.".into(),
-            default: PermissionDefault::Allow,
-            children: Vec::new(),
-        }]
+        vec![allow_permission(
+            PERM_SILENCE,
+            "Allows toggling mob silence with the configured tool item.",
+        )]
     }
 
     fn events(&self, context: &Context) {
@@ -83,13 +81,8 @@ impl Module for Silence {
 }
 
 impl EventHandler<PlayerInteractEntityEvent> for Silence {
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one interaction path: match the hand, toggle silence, send the particle, consume the shard"
-    )]
     async fn handle(&self, _server: Server, event: EventRef<'_, PlayerInteractEntityEvent>) {
-        let config: SilenceConfig =
-            ConfigManager::get().map_or_else(Default::default, |cm| cm.mechanics.silence);
+        let config: SilenceConfig = ConfigManager::section(|m| &m.silence);
 
         if !config.enabled {
             return;

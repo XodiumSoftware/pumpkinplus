@@ -35,7 +35,7 @@ pub(crate) struct Messages;
 
 impl Module for Messages {
     fn enabled(&self) -> bool {
-        ConfigManager::get().is_some_and(|cm| cm.mechanics.messages.enabled)
+        ConfigManager::is_enabled(|m| m.messages.enabled)
     }
 
     fn events(&self, context: &Context) {
@@ -49,8 +49,7 @@ impl Module for Messages {
 impl EventHandler<PlayerJoinEvent> for Messages {
     async fn handle(&self, _server: Server, event: EventRef<'_, PlayerJoinEvent>) {
         let Ok(data) = event.get() else { return };
-        let config: MessagesConfig =
-            ConfigManager::get().map_or_else(Default::default, |cm| cm.mechanics.messages);
+        let config: MessagesConfig = ConfigManager::section(|m| &m.messages);
         if config.join_msg.is_empty() {
             return;
         }
@@ -65,8 +64,7 @@ impl EventHandler<PlayerJoinEvent> for Messages {
 impl EventHandler<PlayerLeaveEvent> for Messages {
     async fn handle(&self, _server: Server, event: EventRef<'_, PlayerLeaveEvent>) {
         let Ok(data) = event.get() else { return };
-        let config: MessagesConfig =
-            ConfigManager::get().map_or_else(Default::default, |cm| cm.mechanics.messages);
+        let config: MessagesConfig = ConfigManager::section(|m| &m.messages);
         if config.leave_msg.is_empty() {
             return;
         }
@@ -81,8 +79,7 @@ impl EventHandler<PlayerLeaveEvent> for Messages {
 impl EventHandler<PlayerLoginEvent> for Messages {
     async fn handle(&self, _server: Server, event: EventRef<'_, PlayerLoginEvent>) {
         let Ok(data) = event.get() else { return };
-        let config: MessagesConfig =
-            ConfigManager::get().map_or_else(Default::default, |cm| cm.mechanics.messages);
+        let config: MessagesConfig = ConfigManager::section(|m| &m.messages);
         if config.kick_msg.is_empty() {
             return;
         }
@@ -97,8 +94,7 @@ impl EventHandler<PlayerLoginEvent> for Messages {
 impl EventHandler<PlayerDeathEvent> for Messages {
     async fn handle(&self, _server: Server, event: EventRef<'_, PlayerDeathEvent>) {
         let Ok(data) = event.get() else { return };
-        let config: MessagesConfig =
-            ConfigManager::get().map_or_else(Default::default, |cm| cm.mechanics.messages);
+        let config: MessagesConfig = ConfigManager::section(|m| &m.messages);
         if config.death_msg.is_empty() {
             return;
         }

@@ -41,12 +41,12 @@
 
 use crate::MirrorHand;
 use crate::config::ConfigManager;
-use crate::modules::module::Module;
+use crate::modules::module::{Module, allow_permission};
 use pumpkin_plugin_api::events::{
     EventHandler, EventPriority, EventRef, PlayerInteractEntityEvent,
 };
 use pumpkin_plugin_api::host::event::EntityInteractionAction;
-use pumpkin_plugin_api::permission::{Permission, PermissionDefault};
+use pumpkin_plugin_api::permission::Permission;
 use pumpkin_plugin_api::{Context, Server};
 use serde::{Deserialize, Serialize};
 
@@ -62,16 +62,14 @@ pub(crate) struct Tameable;
 
 impl Module for Tameable {
     fn enabled(&self) -> bool {
-        ConfigManager::get().is_some_and(|cm| cm.mechanics.tameable.enabled)
+        ConfigManager::is_enabled(|m| m.tameable.enabled)
     }
 
     fn perms(&self) -> Vec<Permission> {
-        vec![Permission {
-            node: PERM_TAMEABLE_TRANSFER.into(),
-            description: "Allows transferring pet ownership with a lead.".into(),
-            default: PermissionDefault::Allow,
-            children: Vec::new(),
-        }]
+        vec![allow_permission(
+            PERM_TAMEABLE_TRANSFER,
+            "Allows transferring pet ownership with a lead.",
+        )]
     }
 
     fn events(&self, context: &Context) {
@@ -81,8 +79,7 @@ impl Module for Tameable {
 
 impl EventHandler<PlayerInteractEntityEvent> for Tameable {
     async fn handle(&self, _server: Server, event: EventRef<'_, PlayerInteractEntityEvent>) {
-        let config: TameableConfig =
-            ConfigManager::get().map_or_else(Default::default, |cm| cm.mechanics.tameable);
+        let config: TameableConfig = ConfigManager::section(|m| &m.tameable);
 
         if !config.enabled {
             return;

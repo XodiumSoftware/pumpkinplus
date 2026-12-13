@@ -63,10 +63,10 @@
 //! ```
 
 use crate::config::ConfigManager;
-use crate::modules::module::Module;
+use crate::modules::module::{Module, allow_permission};
 use pumpkin_plugin_api::command::{Command, CommandError, CommandSender};
 use pumpkin_plugin_api::commands::CommandHandler;
-use pumpkin_plugin_api::permission::{Permission, PermissionDefault};
+use pumpkin_plugin_api::permission::Permission;
 use pumpkin_plugin_api::player::Player;
 use pumpkin_plugin_api::text::TextComponent;
 use pumpkin_plugin_api::{ItemStack, Server};
@@ -88,23 +88,19 @@ pub(crate) struct Condense;
 
 impl Module for Condense {
     fn enabled(&self) -> bool {
-        ConfigManager::get().is_some_and(|cm| cm.mechanics.condense.enabled)
+        ConfigManager::is_enabled(|m| m.condense.enabled)
     }
 
     fn perms(&self) -> Vec<Permission> {
         vec![
-            Permission {
-                node: PERM_CONDENSE.into(),
-                description: "Allows using the /condense and /cn commands.".into(),
-                default: PermissionDefault::Allow,
-                children: Vec::new(),
-            },
-            Permission {
-                node: PERM_UNCONDENSE.into(),
-                description: "Allows using the /uncondense and /ucn commands.".into(),
-                default: PermissionDefault::Allow,
-                children: Vec::new(),
-            },
+            allow_permission(
+                PERM_CONDENSE,
+                "Allows using the /condense and /cn commands.",
+            ),
+            allow_permission(
+                PERM_UNCONDENSE,
+                "Allows using the /uncondense and /ucn commands.",
+            ),
         ]
     }
 
@@ -197,8 +193,7 @@ fn condensable_map(config: &CondenseConfig, reverse: bool) -> HashMap<String, St
 ///
 /// Returns the total number of items condensed/uncondensed.
 async fn condense_inventory(player: &Player, reverse: bool) -> u32 {
-    let config: CondenseConfig =
-        ConfigManager::get().map_or_else(Default::default, |cm| cm.mechanics.condense);
+    let config: CondenseConfig = ConfigManager::section(|m| &m.condense);
 
     let map = condensable_map(&config, reverse);
     let inventory = player.get_inventory().as_inventory();

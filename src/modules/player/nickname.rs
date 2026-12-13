@@ -24,14 +24,17 @@
 //! - On join, the stored nickname is applied to the player's display name and tab list name.
 
 use crate::utils::text::parse_minimessage;
-use crate::{config::ConfigManager, modules::module::Module};
+use crate::{
+    config::ConfigManager,
+    modules::module::{Module, allow_permission},
+};
 use pumpkin_plugin_api::{
     Context, PersistentDataHolder, Server,
     command::{Command, CommandError, CommandNode, CommandSender, ConsumedArgs},
     command_wit::{Arg, ArgumentType, StringType},
     commands::CommandHandler,
     events::{EventHandler, EventPriority, EventRef, PlayerJoinEvent},
-    permission::{Permission, PermissionDefault},
+    permission::Permission,
     player::Player,
     text::TextComponent,
 };
@@ -51,7 +54,7 @@ pub(crate) struct Nickname;
 
 impl Module for Nickname {
     fn enabled(&self) -> bool {
-        ConfigManager::get().is_some_and(|cm| cm.mechanics.nickname.enabled)
+        ConfigManager::is_enabled(|m| m.nickname.enabled)
     }
 
     fn cmds(&self) -> Vec<Command> {
@@ -70,12 +73,10 @@ impl Module for Nickname {
     }
 
     fn perms(&self) -> Vec<Permission> {
-        vec![Permission {
-            node: PERM_NICKNAME.into(),
-            description: "Allows using the /nickname and /nick commands.".into(),
-            default: PermissionDefault::Allow,
-            children: Vec::new(),
-        }]
+        vec![allow_permission(
+            PERM_NICKNAME,
+            "Allows using the /nickname and /nick commands.",
+        )]
     }
 
     fn events(&self, context: &Context) {

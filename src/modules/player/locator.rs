@@ -37,14 +37,14 @@
 //! - Supports named colors and hex codes
 
 use crate::config::ConfigManager;
-use crate::modules::module::Module;
+use crate::modules::module::{Module, allow_permission};
 use crate::utils::text::{parse_color_arg, parse_minimessage};
 use pumpkin_plugin_api::{
     Server,
     command::{Command, CommandError, CommandNode, CommandSender, ConsumedArgs},
     command_wit::{Arg, ArgumentType, StringType},
     commands::CommandHandler,
-    permission::{Permission, PermissionDefault},
+    permission::Permission,
 };
 use serde::{Deserialize, Serialize};
 
@@ -59,7 +59,7 @@ pub(crate) struct Locator;
 
 impl Module for Locator {
     fn enabled(&self) -> bool {
-        ConfigManager::get().is_some_and(|cm| cm.mechanics.locator.enabled)
+        ConfigManager::is_enabled(|m| m.locator.enabled)
     }
 
     fn cmds(&self) -> Vec<Command> {
@@ -78,12 +78,10 @@ impl Module for Locator {
     }
 
     fn perms(&self) -> Vec<Permission> {
-        vec![Permission {
-            node: PERM_LOCATOR.into(),
-            description: "Allows using the /locator and /lc commands.".into(),
-            default: PermissionDefault::Allow,
-            children: Vec::new(),
-        }]
+        vec![allow_permission(
+            PERM_LOCATOR,
+            "Allows using the /locator and /lc commands.",
+        )]
     }
 }
 

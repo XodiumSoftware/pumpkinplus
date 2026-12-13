@@ -42,13 +42,13 @@
 //! box. To restrict them, deny the node via a permissions-management plugin.
 
 use crate::config::ConfigManager;
-use crate::modules::module::Module;
+use crate::modules::module::{Module, allow_permission};
 use crate::utils::block::{door_open_pair, is_door, is_openable};
 use crate::{GameMode, InteractAction};
 use pumpkin_plugin_api::common::Hand;
 use pumpkin_plugin_api::events::{EventHandler, EventPriority, EventRef, PlayerInteractEvent};
 use pumpkin_plugin_api::host::world::BlockFlags;
-use pumpkin_plugin_api::permission::{Permission, PermissionDefault};
+use pumpkin_plugin_api::permission::Permission;
 use pumpkin_plugin_api::world::{BlockPos, World, block_state_to_info};
 use pumpkin_plugin_api::{Context, Server};
 use serde::{Deserialize, Serialize};
@@ -69,23 +69,13 @@ pub(crate) struct Openable;
 
 impl Module for Openable {
     fn enabled(&self) -> bool {
-        ConfigManager::get().is_some_and(|cm| cm.mechanics.openable.enabled)
+        ConfigManager::is_enabled(|m| m.openable.enabled)
     }
 
     fn perms(&self) -> Vec<Permission> {
         vec![
-            Permission {
-                node: PERM_SYNC.into(),
-                description: "Allows the player to trigger double-door sync".into(),
-                default: PermissionDefault::Allow,
-                children: Vec::new(),
-            },
-            Permission {
-                node: PERM_KNOCK.into(),
-                description: "Allows the player to knock on openable blocks".into(),
-                default: PermissionDefault::Allow,
-                children: Vec::new(),
-            },
+            allow_permission(PERM_SYNC, "Allows the player to trigger double-door sync"),
+            allow_permission(PERM_KNOCK, "Allows the player to knock on openable blocks"),
         ]
     }
 
@@ -104,8 +94,7 @@ impl EventHandler<PlayerInteractEvent> for Openable {
             return;
         };
 
-        let config: OpenableConfig =
-            ConfigManager::get().map_or_else(Default::default, |cm| cm.mechanics.openable);
+        let config: OpenableConfig = ConfigManager::section(|m| &m.openable);
 
         let action = InteractAction::from(data.action);
 

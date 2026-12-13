@@ -21,9 +21,24 @@ pub(crate) use crate::modules::world::openable::OpenableConfig;
 use pumpkin_plugin_api::Context;
 use pumpkin_plugin_api::command::Command;
 use pumpkin_plugin_api::events::{EventKind, EventPriority};
-use pumpkin_plugin_api::permission::Permission;
+use pumpkin_plugin_api::permission::{Permission, PermissionDefault};
 use serde::{Deserialize, Serialize};
 use tracing::error;
+
+/// Builds a permission node that is granted by default.
+///
+/// All permission nodes in this plugin are allow-by-default, so this avoids
+/// repeating the `Permission { .., default: PermissionDefault::Allow, children: Vec::new() }`
+/// boilerplate in every module's `perms`.
+#[must_use]
+pub(crate) fn allow_permission(node: &str, description: &str) -> Permission {
+    Permission {
+        node: node.into(),
+        description: description.into(),
+        default: PermissionDefault::Allow,
+        children: Vec::new(),
+    }
+}
 
 /// A trait representing a plugin module that can be enabled or disabled.
 ///

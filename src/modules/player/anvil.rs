@@ -49,7 +49,7 @@ pub(crate) struct Anvil;
 
 impl Module for Anvil {
     fn enabled(&self) -> bool {
-        ConfigManager::get().is_some_and(|cm| cm.mechanics.anvil.enabled)
+        ConfigManager::is_enabled(|m| m.anvil.enabled)
     }
 }
 

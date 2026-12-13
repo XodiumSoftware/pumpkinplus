@@ -36,9 +36,9 @@
 //! - Uses `ItemStack.of(Material.PLAYER_HEAD)` with `ResolvableProfile` data component
 
 use crate::config::ConfigManager;
-use crate::modules::module::Module;
+use crate::modules::module::{Module, allow_permission};
 use pumpkin_plugin_api::events::{EventHandler, EventPriority, EventRef, PlayerDeathEvent};
-use pumpkin_plugin_api::permission::{Permission, PermissionDefault};
+use pumpkin_plugin_api::permission::Permission;
 use pumpkin_plugin_api::{Context, Server};
 use serde::{Deserialize, Serialize};
 
@@ -53,16 +53,14 @@ pub(crate) struct Head;
 
 impl Module for Head {
     fn enabled(&self) -> bool {
-        ConfigManager::get().is_some_and(|cm| cm.mechanics.head.enabled)
+        ConfigManager::is_enabled(|m| m.head.enabled)
     }
 
     fn perms(&self) -> Vec<Permission> {
-        vec![Permission {
-            node: PERM_HEAD_DROP.into(),
-            description: "Allows this player's head to drop on death.".into(),
-            default: PermissionDefault::Allow,
-            children: Vec::new(),
-        }]
+        vec![allow_permission(
+            PERM_HEAD_DROP,
+            "Allows this player's head to drop on death.",
+        )]
     }
 
     fn events(&self, context: &Context) {

@@ -39,9 +39,9 @@
 //! - Bottle drops at player location if inventory is full
 
 use crate::config::ConfigManager;
-use crate::modules::module::Module;
+use crate::modules::module::{Module, allow_permission};
 use pumpkin_plugin_api::events::{EventHandler, EventPriority, EventRef, PlayerInteractEvent};
-use pumpkin_plugin_api::permission::{Permission, PermissionDefault};
+use pumpkin_plugin_api::permission::Permission;
 use pumpkin_plugin_api::{Context, Server};
 use serde::{Deserialize, Serialize};
 
@@ -60,16 +60,14 @@ pub(crate) struct Xp;
 
 impl Module for Xp {
     fn enabled(&self) -> bool {
-        ConfigManager::get().is_some_and(|cm| cm.mechanics.xp.enabled)
+        ConfigManager::is_enabled(|m| m.xp.enabled)
     }
 
     fn perms(&self) -> Vec<Permission> {
-        vec![Permission {
-            node: PERM_XP_BOTTLE.into(),
-            description: "Allows converting XP into experience bottles.".into(),
-            default: PermissionDefault::Allow,
-            children: Vec::new(),
-        }]
+        vec![allow_permission(
+            PERM_XP_BOTTLE,
+            "Allows converting XP into experience bottles.",
+        )]
     }
 
     fn events(&self, context: &Context) {

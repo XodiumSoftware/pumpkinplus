@@ -47,10 +47,30 @@ impl ConfigManager {
         config
     }
 
-    /// Returns the loaded configuration, if any.
+    /// Evaluates `pick` against the module sections of the loaded config.
+    ///
+    /// The closure borrows the stored config directly, so this avoids cloning
+    /// the whole `MechanicsConfig` when only one value is needed (e.g. a single
+    /// `enabled` flag). Returns `false` if no config has been loaded yet.
+    pub(crate) fn is_enabled(pick: impl FnOnce(&MechanicsConfig) -> bool) -> bool {
+        CONFIG.with(|c| c.borrow().as_ref().is_some_and(|cfg| pick(&cfg.mechanics)))
+    }
+
+    /// Clones a single module config section from the loaded config.
+    ///
+    /// Only the selected section is cloned, unlike the old whole-config accessor
+    /// which cloned every section. Falls back to `T::default()` when no config has
+    /// been loaded yet.
     #[must_use]
-    pub(crate) fn get() -> Option<PluginConfig> {
-        CONFIG.with(|c| c.borrow().clone())
+    pub(crate) fn section<T>(pick: impl FnOnce(&MechanicsConfig) -> &T) -> T
+    where
+        T: Clone + Default,
+    {
+        CONFIG.with(|c| {
+            c.borrow()
+                .as_ref()
+                .map_or_else(T::default, |cfg| pick(&cfg.mechanics).clone())
+        })
     }
 }
 

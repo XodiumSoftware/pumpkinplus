@@ -48,7 +48,7 @@ pub(crate) struct SpawnEgg;
 
 impl Module for SpawnEgg {
     fn enabled(&self) -> bool {
-        ConfigManager::get().is_some_and(|cm| cm.mechanics.spawn_egg.enabled)
+        ConfigManager::is_enabled(|m| m.spawn_egg.enabled)
     }
 
     fn events(&self, context: &Context) {

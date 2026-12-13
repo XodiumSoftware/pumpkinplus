@@ -179,8 +179,8 @@ src/
 
 ## Testing
 
-- Unit tests in `src/config.rs` under `#[cfg(test)]`
-- Run with: `cargo test`
+- Unit tests live in `src/config.rs` under `#[cfg(test)]` (config merge semantics: `merge_config`)
+- Run with `cargo test --target x86_64-unknown-linux-gnu`: `.cargo/config.toml` pins the build target to `wasm32-wasip3`, whose binaries can't execute natively, so the host target must be passed explicitly
 - Integration testing: build WASM and load in Pumpkin server
 
 ## Important Notes

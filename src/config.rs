@@ -95,25 +95,7 @@ where
         String::new()
     });
 
-    let builder = config::Config::builder()
-        .add_source(File::from_str(&defaults_toml, FileFormat::Toml))
-        .add_source(File::from(path.clone()).required(false));
-
-    let cfg = match builder.build() {
-        Ok(c) => c,
-        Err(e) => {
-            error!("Failed to build config for {FILE_NAME}: {e}");
-            return T::default();
-        }
-    };
-
-    let merged: Value = match cfg.try_deserialize() {
-        Ok(v) => v,
-        Err(e) => {
-            error!("Failed to deserialize merged config for {FILE_NAME}: {e}");
-            return T::default();
-        }
-    };
+    let merged = merge_config(&defaults_toml, &path);
 
     let value: T = match merged.clone().try_into() {
         Ok(v) => v,
@@ -134,4 +116,113 @@ where
     }
 
     value
+}
+
+/// Merges the user's config file at `path` over `defaults_toml` and returns the
+/// combined TOML value.
+///
+/// The file is optional (`required(false)`): when absent, the defaults alone are
+/// used. Values present in the file override the defaults, while keys missing from
+/// the file fall back to the defaults and keys unknown to the defaults are kept.
+fn merge_config(defaults_toml: &str, path: &Path) -> Value {
+    let builder = config::Config::builder()
+        .add_source(File::from_str(defaults_toml, FileFormat::Toml))
+        .add_source(File::from(path.to_path_buf()).required(false));
+
+    let Ok(cfg) = builder.build() else {
+        error!("Failed to build config for {}", path.display());
+        return Value::Table(toml::Table::new());
+    };
+
+    match cfg.try_deserialize() {
+        Ok(v) => v,
+        Err(e) => {
+            error!(
+                "Failed to deserialize merged config for {}: {e}",
+                path.display()
+            );
+            Value::Table(toml::Table::new())
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Minimal stand-in for a module config: a bool flag plus a list field.
+    #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+    #[serde(default)]
+    struct TestConfig {
+        enabled: bool,
+        items: Vec<String>,
+    }
+
+    /// Writes `contents` to a uniquely-named temp file and returns its path.
+    fn temp_file(name: &str, contents: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("pumpkinplus_cfg_{}_{name}", std::process::id()));
+        fs::create_dir_all(&dir).expect("create temp dir");
+        let path = dir.join("config.toml");
+        fs::write(&path, contents).expect("write temp config");
+        path
+    }
+
+    #[test]
+    fn absent_file_yields_defaults() {
+        let defaults = toml::to_string(&TestConfig::default()).unwrap();
+        let missing = std::env::temp_dir().join("pumpkinplus_cfg_does_not_exist.toml");
+        let merged = merge_config(&defaults, &missing);
+        let value: TestConfig = merged.try_into().expect("deserialize merged");
+        assert_eq!(value, TestConfig::default());
+    }
+
+    #[test]
+    fn file_overrides_defaults() {
+        let defaults = toml::to_string(&TestConfig {
+            enabled: false,
+            items: vec!["default".into()],
+        })
+        .unwrap();
+        let path = temp_file(
+            "override",
+            "enabled = true\nitems = [\"user1\", \"user2\"]\n",
+        );
+        let merged = merge_config(&defaults, &path);
+        let value: TestConfig = merged.try_into().expect("deserialize merged");
+        assert_eq!(
+            value,
+            TestConfig {
+                enabled: true,
+                items: vec!["user1".into(), "user2".into()],
+            }
+        );
+        let _ = fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn missing_keys_fall_back_to_defaults() {
+        let defaults = toml::to_string(&TestConfig {
+            enabled: false,
+            items: vec!["keep".into()],
+        })
+        .unwrap();
+        // Only the flag is set; `items` is absent and should come from the defaults.
+        let path = temp_file("partial", "enabled = true\n");
+        let merged = merge_config(&defaults, &path);
+        let value: TestConfig = merged.try_into().expect("deserialize merged");
+        assert!(value.enabled);
+        assert_eq!(value.items, vec!["keep".to_string()]);
+        let _ = fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn extra_keys_are_preserved() {
+        let defaults = toml::to_string(&TestConfig::default()).unwrap();
+        let path = temp_file("extra", "unknown_key = 42\n");
+        let merged = merge_config(&defaults, &path);
+        let table = merged.as_table().expect("merged is a table");
+        assert_eq!(table.get("unknown_key"), Some(&Value::Integer(42)));
+        let _ = fs::remove_dir_all(path.parent().unwrap());
+    }
 }

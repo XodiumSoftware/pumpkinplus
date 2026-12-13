@@ -207,7 +207,6 @@ mod tests {
             items: vec!["keep".into()],
         })
         .unwrap();
-        // Only the flag is set; `items` is absent and should come from the defaults.
         let path = temp_file("partial", "enabled = true\n");
         let merged = merge_config(&defaults, &path);
         let value: TestConfig = merged.try_into().expect("deserialize merged");

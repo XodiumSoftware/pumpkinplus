@@ -242,7 +242,6 @@ mod tests {
 
     #[test]
     fn ignores_placeholder_outside_text_value() {
-        // The literal appears as a key, not a `text` value, so it must be left alone.
         let json = r#"{"{player}":"value"}"#;
         assert!(substitute_text_placeholder(json, "{player}", r#"{"text":"X"}"#).is_none());
     }

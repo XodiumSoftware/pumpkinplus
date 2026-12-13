@@ -144,7 +144,6 @@ impl CommandHandler for CondenseExecutor {
         let player = sender.as_player().ok_or(CommandError::PermissionDenied)?;
         let total = condense_inventory(&player, self.reverse).await;
 
-        // The two directions differ only in these strings; pick them once.
         let (prefix, target, empty_verb) = if self.reverse {
             ("Un", " from blocks", "uncondense")
         } else {

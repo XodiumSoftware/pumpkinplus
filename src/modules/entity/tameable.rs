@@ -128,7 +128,6 @@ impl EventHandler<PlayerInteractEntityEvent> for Tameable {
             return;
         }
 
-        // Resolve the right-clicked entity and require it to be another player.
         let Ok(target_id) = u32::try_from(data.entity_id) else {
             return;
         };
@@ -147,7 +146,6 @@ impl EventHandler<PlayerInteractEntityEvent> for Tameable {
 
         let source_id = data.player.get_id();
         let target_uuid = target.get_uuid();
-        // `Uuid` is a WIT record without `PartialEq`, so compare its fields.
         if source_id.high == target_uuid.high && source_id.low == target_uuid.low {
             return;
         }

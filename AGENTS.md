@@ -90,15 +90,26 @@ Modules are plain structs (not singletons), registered by calling `.register(con
 - Each mechanic gets its own `[section]` with an `enabled` flag
 - On first load: creates the file with module defaults
 - On subsequent loads: merges user values with defaults and preserves extra fields
-- All module configs live in a single `PluginConfig` struct in memory; modules access their section via `ConfigManager::get().map(|cm| cm.{section})`
+- All module configs live in a single `PluginConfig` struct in memory; modules read their section with `ConfigManager::is_enabled(|m| m.{section}.enabled)` (no clone) or `ConfigManager::section(|m| &m.{section})` (clones only that section)
 
 ### Active Modules
 
-| Module     | File                             | Description                                                                   |
-| ---------- | -------------------------------- | ----------------------------------------------------------------------------- |
-| `Messages` | `src/modules/server/messages.rs` | Custom join/leave/kick messages                                               |
-| `Tablist`  | `src/modules/server/tablist.rs`  | Dynamic tab list header/footer with `{player}`, `{online}`, `{tps}`, `{mspt}` |
-| `Locator`  | `src/modules/player/locator.rs`  | Locator bar personalization (`/locator` command, stub)                        |
+| Module      | File                             | Description                                                                    |
+| ----------- | -------------------------------- | ------------------------------------------------------------------------------ |
+| `Griefing`  | `src/modules/entity/griefing.rs` | Prevents mob griefing (block changes and explosions) for configured entities   |
+| `Silence`   | `src/modules/entity/silence.rs`  | Toggles mob silent state with an amethyst shard                                |
+| `SpawnEgg`  | `src/modules/entity/spawn_egg.rs`| Rare spawn egg drops from mob deaths                                           |
+| `Tameable`  | `src/modules/entity/tameable.rs` | Pet ownership transfer between players using a lead                            |
+| `Anvil`     | `src/modules/player/anvil.rs`    | Custom anvil operations (disenchant, cost bypass)                              |
+| `Condense`  | `src/modules/player/condense.rs` | Condense/uncondense items and their block forms (`/condense`, `/uncondense`)   |
+| `Enderchest`| `src/modules/player/enderchest.rs`| Portable per-player enderchest via right-click                                |
+| `Head`      | `src/modules/player/head.rs`     | Rare player head drops on death                                                |
+| `Locator`   | `src/modules/player/locator.rs`  | Locator bar color customization (`/locator` command)                           |
+| `Nickname`  | `src/modules/player/nickname.rs` | Player nicknames (`/nickname` command)                                         |
+| `Xp`        | `src/modules/player/xp.rs`       | Convert experience into experience bottles                                     |
+| `Messages`  | `src/modules/server/messages.rs` | Custom join/leave/kick/death messages                                          |
+| `Tablist`   | `src/modules/server/tablist.rs`  | Dynamic tab list header/footer with `{player}`, `{online}`, `{tps}`, `{mspt}`  |
+| `Openable`  | `src/modules/world/openable.rs`  | Double-door synchronization and a knock mechanic                               |
 
 ### Placeholders
 
@@ -115,8 +126,19 @@ Modules are plain structs (not singletons), registered by calling `.register(con
 src/
 ├── lib.rs                    # Plugin entry point, `PumpkinPlus` struct
 ├── config.rs                 # `ConfigManager` — TOML config load/save
+├── mirror_types/             # Config-friendly mirrors of API enums (serde remote)
+│   ├── macros.rs             # `mirror_enum!` — generates mirrors + `From` impls
+│   ├── entity_type.rs        # `EntityType` serde remote definition
+│   ├── gamemode.rs           # `GameMode` mirror
+│   ├── hand.rs               # `Hand` mirror
+│   └── interaction.rs        # `InteractAction` mirror
+├── utils/                    # Shared helpers
+│   ├── block.rs              # Block/door helpers
+│   ├── entity.rs             # Entity-type lookup
+│   ├── placeholders.rs       # `{player}`/`{online}`/`{tps}`/`{mspt}` substitution
+│   └── text.rs               # MiniMessage parsing
 └── modules/
-    ├── module.rs             # `Module` trait + `MechanicsConfig`
+    ├── module.rs             # `Module` trait, `MechanicsConfig`, `allow_permission`
     ├── entity/
     │   ├── griefing.rs       # Mob griefing prevention
     │   ├── silence.rs        # Mob silencing
@@ -131,7 +153,7 @@ src/
     │   ├── nickname.rs       # Nicknames
     │   └── xp.rs             # XP to bottle
     ├── server/
-    │   ├── messages.rs       # Join/leave/kick messages
+    │   ├── messages.rs       # Join/leave/kick/death messages
     │   └── tablist.rs        # Tab list header/footer
     └── world/
         └── openable.rs       # Double door sync
@@ -144,7 +166,7 @@ src/
 - Config structs: `Debug`, `Clone`, `Default`, `Serialize`, `Deserialize`
 - Config fields documented with `///` comments
 - Permission pattern: `{PLUGIN_ID}:command.{name}` (e.g., `pumpkinplus:command.locator`)
-- Module configs accessed via `ConfigManager::get().unwrap_or_default()`
+- Module configs accessed via `ConfigManager::is_enabled(|m| m.x.enabled)` and `ConfigManager::section(|m| &m.x)` (borrow-scoped; avoid cloning the whole config)
 - Event handlers are `async fn handle(&self, server: Server, event: EventRef<'_, T>)`; read the record with `event.get()` and write it back with `event.set(..)` (there is no `EventData<T>` wrapper any more)
 - The plugin API is **async**: `Plugin::on_load`/`on_unload`, `Module::register`, event handlers, command handlers, and the host setters they call (`has_permission`, `teleport`, `set_item`, `set_count`, `get_count`, `open_ender_chest`, persistent-data reads/writes, block setters) all `.await`
 - Release profile: LTO + strip for minimal WASM size
@@ -236,10 +258,10 @@ To add a new module, follow these steps:
 4. Implement `Default` for config with sensible defaults
 5. Create `{Module}` struct deriving `Default`
 6. Implement `Module` trait:
-    - `enabled()` — check config via `ConfigManager::get().is_some_and(|cm| cm.{section}.enabled)`
+    - `enabled()` — check config via `ConfigManager::is_enabled(|m| m.{section}.enabled)`
     - `events()` — register event handlers (if needed)
     - `cmds()` — return commands (if needed)
-    - `perms()` — return permission nodes (if commands)
+    - `perms()` — return permission nodes via `allow_permission({NODE}, "description")` (if commands)
 7. Implement `EventHandler<T>` for each event (if needed)
 8. In `src/modules/module.rs`:
     - Add `pub(crate) use crate::modules::{category}::{module}::{Module}Config;`

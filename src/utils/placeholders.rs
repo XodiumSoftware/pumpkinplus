@@ -215,3 +215,54 @@ fn find_enclosing_json_string(json: &str, pos: usize) -> Option<(usize, usize)> 
 
     Some((start, end))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{find_enclosing_json_string, is_text_value_at, substitute_text_placeholder};
+
+    #[test]
+    fn substitutes_placeholder_in_text_value() {
+        let json = r#"{"text":"Hi {player}!"}"#;
+        let replacement = r#"{"text":"Steve"}"#;
+        let out = substitute_text_placeholder(json, "{player}", replacement).expect("substituted");
+        assert!(out.contains("Steve"), "output: {out}");
+        assert!(out.contains("Hi "), "output: {out}");
+        assert!(out.contains('!'), "output: {out}");
+        assert!(
+            !out.contains("{player}"),
+            "placeholder should be gone: {out}"
+        );
+    }
+
+    #[test]
+    fn returns_none_without_placeholder() {
+        let json = r#"{"text":"no placeholder here"}"#;
+        assert!(substitute_text_placeholder(json, "{player}", r#"{"text":"X"}"#).is_none());
+    }
+
+    #[test]
+    fn ignores_placeholder_outside_text_value() {
+        // The literal appears as a key, not a `text` value, so it must be left alone.
+        let json = r#"{"{player}":"value"}"#;
+        assert!(substitute_text_placeholder(json, "{player}", r#"{"text":"X"}"#).is_none());
+    }
+
+    #[test]
+    fn detects_text_value_position() {
+        let json = r#"{"text":"here"}"#;
+        let quote = json.find("here").expect("index") - 1;
+        assert!(is_text_value_at(json, quote));
+
+        let other = r#"{"foo":"here"}"#;
+        let quote = other.find("here").expect("index") - 1;
+        assert!(!is_text_value_at(other, quote));
+    }
+
+    #[test]
+    fn finds_enclosing_json_string() {
+        let json = r#"{"text":"hello"}"#;
+        let pos = json.find("hello").expect("index");
+        let (start, end) = find_enclosing_json_string(json, pos).expect("found");
+        assert_eq!(&json[start + 1..end], "hello");
+    }
+}

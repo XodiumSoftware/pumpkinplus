@@ -7,10 +7,15 @@ _default:
     @just --list
 
 lint:
-    cargo clippy --all-targets --all-features -- -W clippy::pedantic -D warnings
+    cargo clippy --all-targets --all-features --target wasm32-wasip3 -- -W clippy::pedantic -D warnings
 
 fmt:
     cargo fmt --all
+
+# Unit tests run on the host target: `.cargo/config.toml` pins the build target to
+# wasm32-wasip3, whose binaries can't execute natively.
+test:
+    cargo test --target x86_64-unknown-linux-gnu
 
 build:
     cargo build --release
@@ -25,6 +30,6 @@ build-copy: build
     New-Item -ItemType Directory -Force -Path .server/plugins | Out-Null; & { $wasm = @(Get-ChildItem target/wasm32-wasip3/release/*.wasm); if ($wasm.Count -ne 1) { throw "expected exactly one *.wasm in target/wasm32-wasip3/release, found $($wasm.Count)" }; Copy-Item $wasm[0].FullName .server/plugins/ -Force; Write-Host "Copied $($wasm[0].FullName) -> .server/plugins/$($wasm[0].Name)" }
 
 doc:
-    cargo doc --no-deps
+    cargo doc --no-deps --target wasm32-wasip3
 
-validate: lint fmt build-copy
+validate: lint test fmt build-copy

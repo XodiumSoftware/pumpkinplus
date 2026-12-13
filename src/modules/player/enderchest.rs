@@ -29,6 +29,7 @@ use crate::modules::module::Module;
 use crate::{GameMode, InteractAction, MirrorHand};
 use pumpkin_plugin_api::events::{EventHandler, EventPriority, EventRef, PlayerInteractEvent};
 use pumpkin_plugin_api::permission::{Permission, PermissionDefault};
+use pumpkin_plugin_api::player::Player;
 use pumpkin_plugin_api::{Context, Server};
 use serde::{Deserialize, Serialize};
 
@@ -74,24 +75,6 @@ impl EventHandler<PlayerInteractEvent> for Enderchest {
             return;
         }
 
-        let mut hand = None;
-        for h in [MirrorHand::Right, MirrorHand::Left] {
-            if let Some(item) = data.player.get_item_in_hand(h.into())
-                && item.get_registry_key().await == "minecraft:ender_chest"
-            {
-                hand = Some(h);
-                break;
-            }
-        }
-
-        let Some(hand) = hand else {
-            return;
-        };
-
-        if !hand.matches_config(&config.hand) {
-            return;
-        }
-
         let gamemode = GameMode::from(data.player.get_gamemode());
         if !gamemode.matches_config(&config.gamemodes) {
             return;
@@ -105,6 +88,10 @@ impl EventHandler<PlayerInteractEvent> for Enderchest {
             return;
         }
 
+        if !holding_ender_chest(&data.player, &config.hand).await {
+            return;
+        }
+
         data.player.open_ender_chest().await;
 
         let _ = event.set(PlayerInteractEvent {
@@ -112,6 +99,22 @@ impl EventHandler<PlayerInteractEvent> for Enderchest {
             ..data
         });
     }
+}
+
+/// Returns whether the player is holding an ender chest item in a hand
+/// permitted by the config, reading item data only for those hands.
+async fn holding_ender_chest(player: &Player, allowed: &[MirrorHand]) -> bool {
+    for hand in [MirrorHand::Right, MirrorHand::Left] {
+        if !hand.matches_config(allowed) {
+            continue;
+        }
+        if let Some(item) = player.get_item_in_hand(hand.into())
+            && item.get_registry_key().await == "minecraft:ender_chest"
+        {
+            return true;
+        }
+    }
+    false
 }
 
 /// Configuration for the enderchest mechanics module.

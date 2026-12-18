@@ -15,7 +15,7 @@ permissions:
 jobs:
   enforce-title:
     runs-on: ubuntu-latest
-    if: github.actor != 'renovate[bot]'
+    if: github.actor != 'renovate[bot]' && github.actor != 'dependabot[bot]'
     steps:
       - id: enforce_title
         name: Set PR title to branch name

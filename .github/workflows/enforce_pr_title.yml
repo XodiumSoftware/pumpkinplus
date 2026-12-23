@@ -1,11 +1,11 @@
 name: Enforce PR Title CI/CD
 
 on:
-  pull_request_target:
-    types: [opened]
+  pull_request:
+    types: [opened, edited, reopened]
 
 concurrency:
-  group: "${{ github.workflow }}-${{ github.ref }}"
+  group: "${{ github.workflow }}-${{ github.event.pull_request.number }}"
   cancel-in-progress: true
 
 permissions:
@@ -17,26 +17,60 @@ jobs:
     runs-on: ubuntu-latest
     if: github.actor != 'renovate[bot]' && github.actor != 'dependabot[bot]'
     steps:
-      - id: enforce_title
-        name: Set PR title to branch name
-        if: github.event.pull_request.title != github.event.pull_request.head.ref
-        uses: actions/github-script@v9
+      - id: validate_title
+        name: Validate title
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
-            await github.rest.pulls.update({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              pull_number: context.payload.pull_request.number,
-              title: context.payload.pull_request.head.ref
-            });
+            const marker = '<!-- enforce-pr-title -->';
+            const pattern = /^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\(.+\))?!?: .+$/;
+            const title = context.payload.pull_request.title;
+            const { owner, repo } = context.repo;
+            const issue_number = context.payload.pull_request.number;
 
-      - id: notify_user
-        name: Notify User
-        if: steps.enforce_title.outputs.changed == true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          REPO: ${{ github.repository }}
-        run: |
-          gh pr comment "$PR_NUMBER" --repo "$REPO" --body \
-            "🤖 I've automatically updated the PR title to match the branch name: \`$BRANCH_NAME\`. This helps maintain consistency in our git history."
+            core.info(`Checking PR title: "${title}"`);
+
+            if (pattern.test(title)) {
+              core.info('The PR title follows conventional commits.');
+              return;
+            }
+
+            const allowed = ['build', 'chore', 'ci', 'docs', 'feat', 'fix', 'perf', 'refactor', 'revert', 'style', 'test'];
+            const body = [
+              marker,
+              '### Pull request title does not follow Conventional Commits',
+              '',
+              `Current title: \`${title}\``,
+              '',
+              'Expected format:',
+              '',
+              '```',
+              '<type>(<scope>): <description>',
+              '```',
+              '',
+              `Allowed types: ${allowed.map((type) => `\`${type}\``).join(', ')}.`,
+              '',
+              'The scope is optional, and `!` marks a breaking change, for example `feat(api): add project search`.',
+              '',
+              'Edit the title to match; this check re-runs automatically.',
+            ].join('\n');
+
+            const comments = await github.paginate(
+              github.rest.issues.listComments,
+              { owner, repo, issue_number, per_page: 100 },
+            );
+            const existing = comments.find(
+              ({ user, body }) => user?.login === 'github-actions[bot]' && body?.includes(marker),
+            );
+
+            try {
+              if (existing) {
+                await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+              } else {
+                await github.rest.issues.createComment({ owner, repo, issue_number, body });
+              }
+            } catch (error) {
+              core.warning(`Could not comment on the pull request: ${error.message}`);
+            }
+
+            core.setFailed('The PR title does not follow Conventional Commits. Expected format: <type>(<scope>): <description>.');

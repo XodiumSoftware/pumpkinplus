@@ -28,10 +28,9 @@ Use this skill whenever work needs to be recorded as an issue in `XodiumSoftware
   - `## Verification` with the exact commands or manual checks.
 - Ground every claim in the current tree. Do not describe behavior from memory.
 - Do **not** put Priority, Effort, or Type in the body. They are built-in fields, not prose.
-- Query the repository's labels with `gh label list --repo XodiumSoftware/pumpkinplus --limit 50`.
-  Prefer `Bug`, `Enhancement`, `Feature`, `Refactor`, `Documentation`, `CI`, or
-  `Dependencies` when they exist. Project-specific labels such as `rust` or
-  `github_actions` take precedence when they describe the work better. If no label fits,
+- Use one of the repository's standard labels: `Bug`, `Feature`, `Enhancement`,
+  `Refactor`, `Documentation`, `CI`, `Dependencies`, or `Testing`. Query them with
+  `gh label list --repo XodiumSoftware/pumpkinplus --limit 50` if unsure. If no label fits,
   omit `--label` and mention it; ask before creating a new label.
 - Draft the body in `.issues-tmp/<slug>.md`, create with `--body-file`, and delete `.issues-tmp` at the end. Never commit these files.
 

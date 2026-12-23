@@ -48,6 +48,9 @@ just build-copy
 # Build the WASM plugin (release)
 just build
 
+# Check dependency licenses, advisories, bans, and sources.
+just deps-audit
+
 # Generate documentation
 cargo doc --no-deps --target wasm32-wasip3
 

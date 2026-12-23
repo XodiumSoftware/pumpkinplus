@@ -2,6 +2,7 @@
 name = "pumpkinplus"
 version = "0.1.0"
 edition = "2024"
+license = "AGPL-3.0-or-later"
 authors = ["Xodium"]
 description = "Minecraft Pumpkin plugin that enhances the base gameplay"
 publish = false
@@ -12,7 +13,7 @@ crate-type = ["cdylib"]
 [dependencies]
 pumpkin-plugin-api = "0.3.0"
 minimessage-impl = "0.1.2"
-tracing = "0.1.44"
+tracing = "0.1.45"
 serde = { version = "1.0.230", features = ["derive"] }
 config = { version = "0.15.27", default-features = false, features = ["toml"] }
 toml = "1.2.3"

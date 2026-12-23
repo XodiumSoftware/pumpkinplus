@@ -33,3 +33,6 @@ doc:
     cargo doc --no-deps --target wasm32-wasip3
 
 validate: lint test fmt build-copy
+
+deps-audit:
+    cargo deny check

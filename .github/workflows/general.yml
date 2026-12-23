@@ -9,9 +9,6 @@ on:
 
 permissions:
   contents: read
-  packages: write
-  pages: write
-  id-token: write
 
 concurrency:
   group: "${{ github.workflow }}-${{ github.ref }}"
@@ -26,8 +23,6 @@ jobs:
   lint:
     name: Lint
     runs-on: ubuntu-latest
-    environment:
-      name: "${{ github.ref_name }}"
     steps:
       - id: checkout
         name: Checkout
@@ -65,9 +60,6 @@ jobs:
   build:
     name: Build
     runs-on: ubuntu-latest
-    environment:
-      name: "${{ github.ref_name }}"
-      url: "${{ steps.upload_artifact.outputs.artifact-url }}"
     outputs:
       VERSION: "${{ steps.get_version.outputs.VERSION }}"
       NAME: "${{ steps.get_name.outputs.NAME }}"
@@ -105,6 +97,20 @@ jobs:
       - id: get_name
         name: Get Name
         run: echo "NAME=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].name')" >> $GITHUB_OUTPUT
+        shell: bash
+
+      - id: report_wasm_size
+        name: Report WASM size
+        run: |
+          wasm="target/wasm32-wasip3/release/${{ steps.get_name.outputs.NAME }}.wasm"
+          if [ ! -f "$wasm" ]; then
+            echo "No WASM file found at $wasm" >&2
+            exit 1
+          fi
+          bytes=$(stat -c %s "$wasm")
+          echo "Release WASM: $wasm ($bytes bytes)"
+          echo "### Release WASM" >> "$GITHUB_STEP_SUMMARY"
+          echo "- \`$wasm\`: $bytes bytes" >> "$GITHUB_STEP_SUMMARY"
         shell: bash
 
       - id: get_version

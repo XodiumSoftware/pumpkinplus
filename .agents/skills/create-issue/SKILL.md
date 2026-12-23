@@ -1,9 +1,9 @@
 ---
-name: add-issue
+name: create-issue
 description: Create GitHub issues for pumpkinplus with the repository's content conventions, built-in Type/Priority/Effort fields, Xodium Planning Board linkage, and self-assignment. Use when asked to file, create, or track a task, bug, improvement, or plan item as an issue.
 ---
 
-# Add a GitHub Issue
+# Create a GitHub Issue
 
 Use this skill whenever work needs to be recorded as an issue in `XodiumSoftware/pumpkinplus`. It covers content conventions, the built-in metadata fields, board linkage, and verification.
 

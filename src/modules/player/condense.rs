@@ -69,7 +69,7 @@ use pumpkin_plugin_api::commands::CommandHandler;
 use pumpkin_plugin_api::permission::Permission;
 use pumpkin_plugin_api::player::Player;
 use pumpkin_plugin_api::text::TextComponent;
-use pumpkin_plugin_api::{ItemStack, Server};
+use pumpkin_plugin_api::{ItemStack, Server, World};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -186,6 +186,8 @@ async fn condense_inventory(player: &Player, reverse: bool) -> u32 {
     let config: CondenseConfig = ConfigManager::section(|m| &m.condense);
 
     let map = condensable_map(&config, reverse);
+    let world = player.get_world();
+    let position = player.get_position();
     let inventory = player.get_inventory().as_inventory();
     let size = inventory.get_size();
     let mut total = 0u32;
@@ -215,7 +217,7 @@ async fn condense_inventory(player: &Player, reverse: bool) -> u32 {
             inventory.set_item(slot, None).await;
         }
 
-        add_items(&inventory, &target, amount).await;
+        add_items(&world, position, &inventory, &target, amount).await;
 
         total += produced;
     }
@@ -223,49 +225,23 @@ async fn condense_inventory(player: &Player, reverse: bool) -> u32 {
     total
 }
 
-/// Adds items to the inventory, dropping overflow.
+/// Adds `amount` of `item` to the inventory, dropping at `position` whatever does not fit.
 ///
-/// # Limitations
-///
-/// Since `World.drop_item()` is not available, overflow items are discarded
-/// instead of dropped. This is a limitation of the current Pumpkin API.
+/// `Inventory::add_item` reports what it could not place, so the overflow becomes dropped item
+/// entities instead of vanishing. That matters most for `/condense`, which consumes nine items
+/// before the block is added: an unstacked block with a full inventory would otherwise be lost.
 async fn add_items(
+    world: &World,
+    position: (f64, f64, f64),
     inventory: &pumpkin_plugin_api::inventory::Inventory,
     item: &str,
-    mut amount: u8,
+    amount: u8,
 ) {
-    let max_stack = 64; // TODO: Get from item type
-    let size = inventory.get_size();
+    let Some(leftover) = inventory.add_item(ItemStack::new(item, amount)).await else {
+        return;
+    };
 
-    for slot in 0..size {
-        if amount == 0 {
-            break;
-        }
-
-        match inventory.get_item(slot) {
-            None => {
-                let add = amount.min(max_stack);
-                inventory
-                    .set_item(slot, Some(ItemStack::new(item, add)))
-                    .await;
-                amount -= add;
-            }
-            Some(existing) => {
-                if existing.get_registry_key().await == item {
-                    let existing_count = existing.get_count().await;
-                    let space = max_stack.saturating_sub(existing_count);
-                    if space > 0 {
-                        let add = amount.min(space);
-                        existing.set_count(existing_count + add).await;
-                        amount -= add;
-                    }
-                }
-            }
-        }
-    }
-
-    // TODO: Drop remaining items when World.drop_item() is available
-    // For now, excess items are silently discarded
+    world.drop_item(position, leftover).await;
 }
 
 /// Configuration for the condense mechanics module.

@@ -5,19 +5,18 @@
 //!
 //! ## Status
 //!
-//! **Stub module** — Event handler and permission gate are wired; the actual
-//! head-drop is pending upstream Pumpkin plugin APIs.
+//! **Stub module** — Event handler and permission gate are wired; the head drop itself is
+//! blocked, but not on the API the old note named.
 //!
-//! ## Missing APIs
+//! ## What is available
 //!
-//! The following Pumpkin plugin APIs are required to complete this module:
-//!
-//! | API | Purpose |
-//! |-----|---------|
-//! | `World.drop_item_at(pos, stack)` | Spawn the head item at the death location |
-//! | `ItemStack.with_profile(profile)` | Set the player profile on the skull item so the head renders the dead player's skin |
-//! | `Player.profile()` / `GameProfile` | Read the player's uuid + skin texture properties to build the profile |
-//! | Random source or `rand` host function | Roll the 1% drop chance |
+//! | API | Status |
+//! |-----|--------|
+//! | `World.drop_item(pos, stack)` | Available — the old note claimed `drop_item_at` was missing |
+//! | `ItemStack` with the `profile` data component | Component exists, but `set_component` takes raw `list<u8>` with no encoder |
+//! | Player skin properties (`get_profile_properties`) | Not in 0.3.0 — needs the `feat/plugin-api-player-profile` branch |
+//! | Random source | Not in 0.3.0 — `rand` gets no entropy under WASI; needs `feat/plugin-api-random` |
+//! | Death position | `player-death-event` carries no position or world, only `player` |
 //!
 //! ## Permissions
 //!
@@ -77,24 +76,17 @@ impl EventHandler<PlayerDeathEvent> for Head {
         let Ok(data) = event.get() else { return };
 
         if data.player.has_permission(PERM_HEAD_DROP.to_string()).await {
-            // TODO: Implement the actual head drop once the following plugin APIs
-            // exist:
-            //   1. Random source (for the 1% roll). `rand` does not run under WASI
-            //      without a host-provided entropy source; a `Context.random_f32()`
-            //      host call would suffice.
-            //   2. `Player.game_profile()` (or equivalent) returning the player's
-            //      UUID + skin properties so we can build a `Profile` component.
-            //   3. `ItemStack.with_profile(profile)` (or a profile component setter)
-            //      so the skull renders the dead player's skin.
-            //   4. `World.drop_item_at(pos, stack)` to spawn the head at the death
-            //      location (or an `add_drops` field on `PlayerDeathEvent`).
+            // Blocked on three things, none of which is the drop call:
+            //   1. Random source for the 1% roll. `rand` gets no entropy under WASI; the
+            //      `feat/plugin-api-random` branch adds a world random source.
+            //   2. Skin properties. `get_profile_properties` is on the
+            //      `feat/plugin-api-player-profile` branch; even then the `profile` data
+            //      component is set through `set_component(.., list<u8>)` with no encoder,
+            //      so the skull cannot yet be given a resolvable profile.
+            //   3. A death position. `player-death-event` carries only `player`, so the
+            //      drop would have to guess where the player died.
             //
-            // Reference (IllyriaPlus):
-            //   if rand.nextDouble() < 0.01 {
-            //       let head = ItemStack(Material.PLAYER_HEAD);
-            //       head.setData(ResolvableProfile(player.profile()));
-            //       world.dropItem(player.location(), head);
-            //   }
+            // The drop itself is ready: `player.get_world().drop_item(pos, stack)` exists.
         }
     }
 }

@@ -11,11 +11,7 @@
 //!
 //! When a player left-clicks an openable block (door, trapdoor, or fence gate)
 //! while sneaking with an empty main hand, the interaction is cancelled so the
-//! block is not damaged.
-//!
-//! > **Note:** The knock sound is re-enabled using Pumpkin's typed `Sound`
-//! > enum. If you hear a build or runtime ABI error again, disable the
-//! > `knock_enabled` toggle in `config.toml` until the API stabilizes.
+//! block is not damaged, and the vanilla door-knock sound is played.
 //!
 //! ## Configuration
 //!
@@ -49,6 +45,7 @@ use pumpkin_plugin_api::common::Hand;
 use pumpkin_plugin_api::events::{EventHandler, EventPriority, EventRef, PlayerInteractEvent};
 use pumpkin_plugin_api::host::world::BlockFlags;
 use pumpkin_plugin_api::permission::Permission;
+use pumpkin_plugin_api::wit::pumpkin::plugin::sounds;
 use pumpkin_plugin_api::world::{BlockPos, World, block_state_to_info};
 use pumpkin_plugin_api::{Context, Server};
 use serde::{Deserialize, Serialize};
@@ -59,9 +56,8 @@ pub(crate) const PERM_SYNC: &str = concat!(env!("CARGO_PKG_NAME"), ":openable.sy
 /// Permission node required to knock on openable blocks.
 pub(crate) const PERM_KNOCK: &str = concat!(env!("CARGO_PKG_NAME"), ":openable.knock");
 
-// TODO: Re-enable once world.play_sound() accepts this typed Sound without an ABI error.
-// /// Sound played when a player knocks on an openable block.
-// const KNOCK_SOUND: Sound = Sound::EntityZombieAttackWoodenDoor;
+/// Sound played when a player knocks on an openable block.
+const KNOCK_SOUND: sounds::Sound = sounds::Sound::EntityZombieAttackWoodenDoor;
 
 /// Handles openable block synchronization and door knocking.
 #[derive(Default)]
@@ -228,14 +224,22 @@ fn handle_knock(
         ..data
     });
 
-    // TODO: still broken.
-    // world.play_sound(
-    //     KNOCK_SOUND,
-    //     SoundCategory::Blocks,
-    //     block_center(clicked_pos),
-    //     1.0,
-    //     1.0,
-    // );
+    world.play_sound(
+        KNOCK_SOUND,
+        sounds::SoundCategory::Blocks,
+        block_center(clicked_pos),
+        1.0,
+        1.0,
+    );
+}
+
+/// Returns the center of `pos`, which is where a sound is played from.
+fn block_center(pos: BlockPos) -> (f64, f64, f64) {
+    (
+        f64::from(pos.x) + 0.5,
+        f64::from(pos.y) + 0.5,
+        f64::from(pos.z) + 0.5,
+    )
 }
 
 /// Searches the four horizontal neighbors for another door block.

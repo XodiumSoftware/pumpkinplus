@@ -56,12 +56,7 @@ impl EventHandler<EntityChangeBlockEvent> for Griefing {
         let Ok(data) = event.get() else {
             return;
         };
-        if let Some(entity_type) = entity_type_by_id(
-            &server,
-            data.entity_id
-                .try_into()
-                .expect("entity id should fit in u32"),
-        ) {
+        if let Some(entity_type) = entity_type_by_id(&server, None, data.entity_id) {
             let config: GriefingConfig = ConfigManager::section(|m| &m.griefing);
             if config.cancelled_entities.contains(&entity_type) {
                 let _ = event.set(EntityChangeBlockEvent {
@@ -82,12 +77,9 @@ impl EventHandler<EntityExplodeEvent> for Griefing {
         let Ok(data) = event.get() else {
             return;
         };
-        if let Some(entity_type) = entity_type_by_id(
-            &server,
-            data.entity_id
-                .try_into()
-                .expect("entity id should fit in u32"),
-        ) {
+        if let Some(entity_type) =
+            entity_type_by_id(&server, Some(&data.target_world), data.entity_id)
+        {
             let config: GriefingConfig = ConfigManager::section(|m| &m.griefing);
             if config.cancelled_entities.contains(&entity_type) {
                 let _ = event.set(EntityExplodeEvent {

@@ -36,15 +36,14 @@
 //!
 //! ## Status
 //!
-//! **Partial implementation** — Commands work but overflow handling is limited.
+//! Overflow is dropped at the player's feet rather than discarded: `Inventory::add_item`
+//! reports what did not fit and `World::drop_item` spawns it, so a condense that fills the
+//! inventory never loses the block it just consumed nine items for.
 //!
-//! ## Missing / Limited APIs
+//! ## Notes
 //!
-//! | API | Status | Purpose |
-//! |-----|--------|---------|
-//! | `World.drop_item()` | ❌ Missing | Drop items when inventory is full |
-//! | `Player.send_action_bar()` | ⚠️ Partial | Use `send_system_message` instead |
-//! | Inventory `add_item()` | ⚠️ Manual | Must manually find empty slots |
+//! Results are sent with `send_system_message`; the API has no action-bar call for a player,
+//! only the `c-action-bar` packet.
 //!
 //! ## Configuration
 //!

@@ -58,6 +58,12 @@ cargo doc --no-deps --target wasm32-wasip3
 cargo clippy --all-targets --all-features --target wasm32-wasip3 -- -W clippy::pedantic -D warnings
 ```
 
+Builds go through `sccache`, set as `rustc-wrapper` in `.cargo/config.toml`. It
+caches `cargo build`, `cargo clippy` and `cargo test` across `cargo clean` and
+new worktrees; `sccache --show-stats` reports the hit rate and
+`sccache --stop-server` releases the daemon. The wrapper needs the server
+running, so a build that warns it cannot connect wants `sccache --start-server`.
+
 ## Architecture Overview
 
 ### Entry Point

@@ -1,2 +1,11 @@
 [build]
 target = "wasm32-wasip3"
+# sccache keeps compilations of unchanged crates across `cargo clean` and a
+# fresh worktree. It needs a running server; start one with
+# `sccache --start-server` if a build warns that it cannot connect.
+rustc-wrapper = "sccache"
+
+# Lets a cache entry built in one checkout answer for another, which is what
+# makes a new git worktree warm instead of rebuilding the dependency graph.
+[env]
+SCCACHE_BASEDIRS_GIT_ROOT = "true"

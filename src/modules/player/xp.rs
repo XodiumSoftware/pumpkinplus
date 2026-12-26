@@ -3,22 +3,11 @@
 //! When a player right-clicks an enchanting table while holding a glass bottle,
 //! 11 XP points are consumed and converted into an experience bottle.
 //!
-//! ## Status
+//! ## Mechanics
 //!
-//! **Stub module** — Event handler and permission gate are wired; the actual
-//! XP-to-bottle conversion is pending upstream Pumpkin plugin APIs.
-//!
-//! ## Missing APIs
-//!
-//! The following Pumpkin plugin APIs are required to complete this module:
-//!
-//! | API | Purpose |
-//! |-----|---------|
-//! | `Player.get_experience()` | Read total XP points (levels alone don't suffice for partial-level drains) |
-//! | `Player.give_exp(amount)` | Deduct 11 XP points |
-//! | `World.drop_item_at(pos, stack)` | Drop the bottle at the player's location when the inventory is full |
-//! | `Inventory.add_or_drop(stack)` | Give the bottle, with full-inventory fallback |
-//! | `BlockStateInfo.name == "enchanting_table"` | Detect the clicked block (available via `block_state_to_info`, but the event must expose `clicked_pos` reliably for air clicks) |
+//! The cost is 11 raw points, not a level, so a player part-way through a level can still
+//! convert. The bottle goes into the inventory, and if the inventory is full it drops at the
+//! player's feet rather than being lost.
 //!
 //! ## Permissions
 //!
@@ -40,21 +29,30 @@
 
 use crate::config::ConfigManager;
 use crate::modules::module::{Module, allow_permission};
+use pumpkin_plugin_api::common::Hand;
 use pumpkin_plugin_api::events::{EventHandler, EventPriority, EventRef, PlayerInteractEvent};
+use pumpkin_plugin_api::host::event::InteractAction;
 use pumpkin_plugin_api::permission::Permission;
-use pumpkin_plugin_api::{Context, Server};
+use pumpkin_plugin_api::player::Player;
+use pumpkin_plugin_api::{Context, ItemStack, Server};
 use serde::{Deserialize, Serialize};
 
 /// Permission node required to convert XP into experience bottles.
 pub(crate) const PERM_XP_BOTTLE: &str = concat!(env!("CARGO_PKG_NAME"), ":xp.bottle");
 
 /// Cost in raw XP points (not levels) to produce one experience bottle.
-#[allow(dead_code, reason = "used once XP bottle conversion is implemented")]
-pub(crate) const XP_PER_BOTTLE: u32 = 11;
+pub(crate) const XP_PER_BOTTLE: i32 = 11;
+
+/// Registry key of the block that consumes the conversion.
+const ENCHANTING_TABLE: &str = "minecraft:enchanting_table";
+
+/// Registry key of the item the player must hold.
+const GLASS_BOTTLE: &str = "minecraft:glass_bottle";
+
+/// Registry key of the item produced.
+const EXPERIENCE_BOTTLE: &str = "minecraft:experience_bottle";
 
 /// Handles XP to bottle conversion.
-///
-/// See module-level docs for the current implementation status and missing APIs.
 #[derive(Default)]
 pub(crate) struct Xp;
 
@@ -83,24 +81,61 @@ impl EventHandler<PlayerInteractEvent> for Xp {
 
         let Ok(data) = event.get() else { return };
 
-        if data.player.has_permission(PERM_XP_BOTTLE.to_string()).await {
-            // TODO: Implement the XP-to-bottle conversion once the following plugin
-            // APIs exist:
-            //   1. Check the clicked block is an enchanting table. `block_state_to_info`
-            //      gives us the block name for comparison, but we also need the
-            //      interact event to include `clicked_pos` for right-click-block.
-            //   2. Confirm the player is holding a `glass_bottle` in the used hand.
-            //      `Player.get_item_in_hand(Hand)` exists, so this part is ready.
-            //   3. `Player.get_experience()` returning total XP points (not the
-            //      level integer). Required because partial progress into the next
-            //      level must count toward the 11-XP cost.
-            //   4. `Player.give_exp(-11)` (negative to deduct) or a dedicated
-            //      `take_exp(amount)`.
-            //   5. Add an `experience_bottle` `ItemStack` to the player's inventory,
-            //      dropping it at their feet via `World.drop_item_at()` if full.
-            //
-            // Reference (IllyriaPlus): player takes 11 XP -> receives bottle.
+        if !matches!(data.action, InteractAction::RightClickBlock) || data.block != ENCHANTING_TABLE
+        {
+            return;
         }
+
+        let Some(bottle) = data.player.get_item_in_hand(data.hand) else {
+            return;
+        };
+        if bottle.get_registry_key().await != GLASS_BOTTLE {
+            return;
+        }
+
+        if !data.player.has_permission(PERM_XP_BOTTLE.to_string()).await {
+            return;
+        }
+
+        let points = data.player.get_experience_points();
+        if points < XP_PER_BOTTLE {
+            return;
+        }
+
+        data.player.add_experience_points(-XP_PER_BOTTLE).await;
+
+        consume_one_bottle(&data.player, data.hand).await;
+        give_or_drop_bottle(&data.player).await;
+    }
+}
+
+/// Removes one glass bottle from `hand`, clearing the slot when it was the last one.
+async fn consume_one_bottle(player: &Player, hand: Hand) {
+    let Some(bottle) = player.get_item_in_hand(hand) else {
+        return;
+    };
+
+    let count = bottle.get_count().await;
+    if count > 1 {
+        bottle.set_count(count - 1).await;
+    } else {
+        player.set_item_in_hand(hand, None).await;
+    }
+}
+
+/// Gives the player an experience bottle, dropping it at their feet if the inventory is full.
+async fn give_or_drop_bottle(player: &Player) {
+    let leftover = player
+        .get_inventory()
+        .as_inventory()
+        .add_item(ItemStack::new(EXPERIENCE_BOTTLE, 1))
+        .await;
+
+    if let Some(leftover) = leftover {
+        player
+            .get_world()
+            .drop_item(player.get_position(), leftover)
+            .await;
     }
 }
 

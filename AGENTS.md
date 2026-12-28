@@ -255,7 +255,6 @@ src/
 GitHub Actions workflows in `.github/workflows/`:
 
 - **rust.yml** — Lints and builds the WASM plugin on push/PR, publishes the nightly release
-- **enforce_pr_title.yml** — Validates PR titles follow conventional commits
 
 ## Adding a New Module
 

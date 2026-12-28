@@ -25,7 +25,7 @@ Only run this workflow when the user has asked for a pull request: that request 
   ```
 
 - Name the branch `<type>/<kebab-slug>` with the type matching the change: `feat`, `fix`, `refactor`, `chore`, `docs`, `test`, `ci`, or `deps`. Lowercase words joined by hyphens; no spaces.
-- The PR title must be a conventional commit: `<type>(<scope>): <description>`, using one of the types the check allows. A `deps` branch is titled `chore(deps): <description>` or `build(deps): <description>`. The scope is optional; write the description as the sentence that should appear in history. `enforce_pr_title.yml` fails a non-conforming title (except for Renovate and Dependabot PRs) and comments with the expected format.
+- The PR title must be a conventional commit: `<type>(<scope>): <description>`, using one of the types the commit history allows. A `deps` branch is titled `chore(deps): <description>` or `build(deps): <description>`. The scope is optional; write the description as the sentence that should appear in history. Nothing checks the title now, and a squash merge makes it the commit message, so an off-format title lands on `main` uncorrected.
 - Push before creating the PR. `gh pr create` fails with `No commits between main and <branch>` when the branch carries no commits of its own.
 
 ## PR body
@@ -113,7 +113,7 @@ Do not create the PR as a draft unless the user asks for one.
 ## Pitfalls
 
 - A branch with no commits beyond `main` is rejected with `No commits between main and <branch>`; commit and push first.
-- A title that is not a conventional commit fails the `enforce_pr_title.yml` check, which leaves an explanatory bot comment. Fix the title, not the branch.
+- A title that is not a conventional commit is no longer caught by CI, and a squash merge commits it verbatim. Write the title correctly in the first place; the branch name does not matter.
 - Never merge with a merge commit; the repository history is squash-only.
 - If a check fails, fix it on the same branch and push again. Do not open a second PR.
 - New modules must be registered in `src/lib.rs` and their config sections added to `MechanicsConfig`; a PR that skips either compiles but does nothing.

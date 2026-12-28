@@ -100,6 +100,10 @@ impl EventHandler<PlayerInteractEntityEvent> for Tameable {
 
         let Ok(data) = event.get() else { return };
 
+        if data.cancelled {
+            return;
+        }
+
         if data.action != EntityInteractionAction::Interact {
             return;
         }

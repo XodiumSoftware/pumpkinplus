@@ -74,12 +74,24 @@ impl Module for Xp {
 }
 
 impl EventHandler<PlayerInteractEvent> for Xp {
+    /// Converts 11 XP into an experience bottle on a valid enchanting-table click.
+    ///
+    /// The hand stack is revalidated immediately before consumption because it may
+    /// have changed while the permission check awaited: a different item is never
+    /// consumed as a glass bottle. Every precondition is rechecked before any
+    /// mutation, so the conversion happens in full or not at all, and a committed
+    /// conversion cancels the normal block interaction so the enchanting GUI does
+    /// not also open.
     async fn handle(&self, _server: Server, event: EventRef<'_, PlayerInteractEvent>) {
         if !self.enabled() {
             return;
         }
 
         let Ok(data) = event.get() else { return };
+
+        if data.cancelled {
+            return;
+        }
 
         if !matches!(data.action, InteractAction::RightClickBlock) || data.block != ENCHANTING_TABLE
         {
@@ -102,10 +114,25 @@ impl EventHandler<PlayerInteractEvent> for Xp {
             return;
         }
 
-        data.player.add_experience_points(-XP_PER_BOTTLE).await;
+        let Some(current) = data.player.get_item_in_hand(data.hand) else {
+            return;
+        };
+        if current.get_registry_key().await != GLASS_BOTTLE {
+            return;
+        }
+        let count = current.get_count().await;
+        if count == 0 {
+            return;
+        }
 
+        data.player.add_experience_points(-XP_PER_BOTTLE).await;
         consume_one_bottle(&data.player, data.hand).await;
         give_or_drop_bottle(&data.player).await;
+
+        let _ = event.set(PlayerInteractEvent {
+            cancelled: true,
+            ..data
+        });
     }
 }
 

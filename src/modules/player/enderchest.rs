@@ -67,6 +67,10 @@ impl EventHandler<PlayerInteractEvent> for Enderchest {
 
         let Ok(data) = event.get() else { return };
 
+        if data.cancelled {
+            return;
+        }
+
         let action = InteractAction::from(data.action);
         if !action.matches_config(&config.actions) {
             return;

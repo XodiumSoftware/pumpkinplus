@@ -90,6 +90,10 @@ impl EventHandler<PlayerInteractEntityEvent> for Silence {
 
         let Ok(data) = event.get() else { return };
 
+        if data.cancelled {
+            return;
+        }
+
         if data.action != EntityInteractionAction::Interact {
             return;
         }
@@ -138,40 +142,7 @@ impl EventHandler<PlayerInteractEntityEvent> for Silence {
         let now_silent = !entity.is_silent();
         entity.set_silent(now_silent);
 
-        let pos = entity.get_position();
-
-        if let Some(java) = data.player.as_java() {
-            let (red, green, blue) = if now_silent {
-                (1.0_f32, 0.0_f32, 0.0_f32)
-            } else {
-                (0.0_f32, 1.0_f32, 0.0_f32)
-            };
-            let mut data_bytes = Vec::with_capacity(16);
-            data_bytes.extend_from_slice(&red.to_be_bytes());
-            data_bytes.extend_from_slice(&green.to_be_bytes());
-            data_bytes.extend_from_slice(&blue.to_be_bytes());
-            data_bytes.extend_from_slice(&1.0_f32.to_be_bytes());
-
-            let packet = ClientboundPacket::CParticle(CParticle {
-                force_spawn: false,
-                important: true,
-                position: pos,
-                offset: PARTICLE_OFFSET,
-                max_speed: PARTICLE_MAX_SPEED,
-                particle_count: PARTICLE_COUNT,
-                particle_id: i32::from(Particle::Dust as u8),
-                data: data_bytes,
-            });
-            java.send_packet(packet).await;
-        } else {
-            data.player.spawn_particles(
-                Particle::Dust,
-                pos,
-                PARTICLE_COUNT as u32,
-                PARTICLE_OFFSET,
-                PARTICLE_MAX_SPEED,
-            );
-        }
+        emit_silence_particles(&data, now_silent, entity.get_position()).await;
 
         let gamemode = GameMode::from(data.player.get_gamemode());
         if matches!(gamemode, GameMode::Survival | GameMode::Adventure) {
@@ -196,6 +167,45 @@ impl EventHandler<PlayerInteractEntityEvent> for Silence {
             cancelled: true,
             ..data
         });
+    }
+}
+
+/// Emits the red/green dust cloud around `pos` for a silence toggle.
+///
+/// Java players receive the colored `c-particle` packet; other players fall back
+/// to a plain dust cloud so the visual still fires without the tint.
+async fn emit_silence_particles(data: &PlayerInteractEntityEvent, now_silent: bool, pos: Position) {
+    if let Some(java) = data.player.as_java() {
+        let (red, green, blue) = if now_silent {
+            (1.0_f32, 0.0_f32, 0.0_f32)
+        } else {
+            (0.0_f32, 1.0_f32, 0.0_f32)
+        };
+        let mut data_bytes = Vec::with_capacity(16);
+        data_bytes.extend_from_slice(&red.to_be_bytes());
+        data_bytes.extend_from_slice(&green.to_be_bytes());
+        data_bytes.extend_from_slice(&blue.to_be_bytes());
+        data_bytes.extend_from_slice(&1.0_f32.to_be_bytes());
+
+        let packet = ClientboundPacket::CParticle(CParticle {
+            force_spawn: false,
+            important: true,
+            position: pos,
+            offset: PARTICLE_OFFSET,
+            max_speed: PARTICLE_MAX_SPEED,
+            particle_count: PARTICLE_COUNT,
+            particle_id: i32::from(Particle::Dust as u8),
+            data: data_bytes,
+        });
+        java.send_packet(packet).await;
+    } else {
+        data.player.spawn_particles(
+            Particle::Dust,
+            pos,
+            PARTICLE_COUNT as u32,
+            PARTICLE_OFFSET,
+            PARTICLE_MAX_SPEED,
+        );
     }
 }
 

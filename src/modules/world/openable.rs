@@ -90,6 +90,10 @@ impl EventHandler<PlayerInteractEvent> for Openable {
             return;
         };
 
+        if data.cancelled {
+            return;
+        }
+
         let config: OpenableConfig = ConfigManager::section(|m| &m.openable);
 
         let action = InteractAction::from(data.action);

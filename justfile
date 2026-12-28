@@ -12,6 +12,9 @@ _host := `rustc --print host-tuple`
 lint:
     cargo clippy --all-targets --all-features --target wasm32-wasip3 -- -W clippy::pedantic -D warnings
 
+fmt-check:
+    cargo fmt --all -- --check
+
 fmt:
     cargo fmt --all
 
@@ -35,7 +38,7 @@ build-copy: build
 doc:
     cargo doc --no-deps --target wasm32-wasip3
 
-validate: lint test fmt build-copy
+validate: lint fmt-check test deps-audit build
 
 deps-audit:
     cargo deny check

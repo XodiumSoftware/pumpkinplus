@@ -21,6 +21,8 @@ pub(crate) use crate::modules::module::MechanicsConfig;
 
 thread_local! {
     static CONFIG: RefCell<Option<PluginConfig>> = const { RefCell::new(None) };
+    /// Human-readable outcome of the last config load, for the status command.
+    static DIAGNOSTIC: RefCell<String> = const { RefCell::new(String::new()) };
 }
 
 /// Top-level plugin configuration, loaded from `config.toml`.
@@ -69,9 +71,33 @@ impl ConfigManager {
     /// parse failure is returned without touching the existing file, so the caller
     /// can abort startup instead of running with a half-reset configuration.
     pub(crate) fn load(context: &Context) -> Result<PluginConfig, ConfigError> {
-        let config = PluginConfig::load(context)?;
-        CONFIG.with(|c| *c.borrow_mut() = Some(config.clone()));
-        Ok(config)
+        match PluginConfig::load(context) {
+            Ok(config) => {
+                CONFIG.with(|c| *c.borrow_mut() = Some(config.clone()));
+                DIAGNOSTIC.with(|d| *d.borrow_mut() = "loaded and merged successfully".to_string());
+                Ok(config)
+            }
+            Err(e) => {
+                DIAGNOSTIC.with(|d| *d.borrow_mut() = format!("load failed: {e}"));
+                Err(e)
+            }
+        }
+    }
+
+    /// Returns a human-readable description of the last config load outcome.
+    ///
+    /// Surfaced by the `/pumpkinplus status` command so a configuration failure is
+    /// visible rather than looking like a normally-disabled module.
+    #[must_use]
+    pub(crate) fn diagnostic() -> String {
+        DIAGNOSTIC.with(|d| {
+            let msg = d.borrow();
+            if msg.is_empty() {
+                "not loaded".to_string()
+            } else {
+                msg.clone()
+            }
+        })
     }
 
     /// Evaluates `pick` against the module sections of the loaded config.

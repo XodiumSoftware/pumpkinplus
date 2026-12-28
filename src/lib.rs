@@ -54,6 +54,7 @@ mod modules {
     /// Server-wide mechanics.
     pub(crate) mod server {
         pub(crate) mod messages;
+        pub(crate) mod status;
         pub(crate) mod tablist;
     }
 }
@@ -73,6 +74,7 @@ use crate::modules::player::locator::Locator;
 use crate::modules::player::nickname::Nickname;
 use crate::modules::player::xp::Xp;
 use crate::modules::server::messages::Messages;
+use crate::modules::server::status::Status;
 use crate::modules::server::tablist::Tablist;
 use crate::modules::world::openable::Openable;
 use pumpkin_plugin_api::Context;
@@ -116,7 +118,7 @@ impl PumpkinPlus {
 
         let enabled_modules = register_modules!(
             context, Griefing, Silence, SpawnEgg, Tameable, Anvil, Condense, Enderchest, Head,
-            Locator, Nickname, Messages, Xp, Tablist, Openable,
+            Locator, Nickname, Messages, Xp, Tablist, Openable, Status,
         );
 
         info!(

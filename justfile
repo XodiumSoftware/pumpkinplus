@@ -6,6 +6,9 @@ set shell := ["powershell.exe", "-NoProfile", "-Command"]
 _default:
     @just --list
 
+# Host target used to execute tests despite the default WASI build target.
+_host := `rustc --print host-tuple`
+
 lint:
     cargo clippy --all-targets --all-features --target wasm32-wasip3 -- -W clippy::pedantic -D warnings
 
@@ -15,7 +18,7 @@ fmt:
 # Unit tests run on the host target: `.cargo/config.toml` pins the build target to
 # wasm32-wasip3, whose binaries can't execute natively.
 test:
-    cargo test --target x86_64-unknown-linux-gnu
+    cargo test --target {{ _host }}
 
 build:
     cargo build --release

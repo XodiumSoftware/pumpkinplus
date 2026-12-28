@@ -9,4 +9,4 @@
 tag = "0.3.0+26.4-26.70"
 
 # Seconds to wait for the server to finish starting before failing the run.
-startup_timeout_secs = 90
+startup_timeout_secs = 15

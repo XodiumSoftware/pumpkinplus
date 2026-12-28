@@ -16,7 +16,25 @@ jobs:
     runs-on: ubuntu-latest
     if: github.event.pull_request.user.login == 'dependabot[bot]'
     steps:
+      - name: Skip workflow changes
+        id: guard
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+
+          files=$(gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files" --jq '.[].filename')
+          if grep -qE '^\.github/workflows/' <<< "$files"; then
+            echo "::notice::This PR edits .github/workflows/, which GitHub only merges with the workflows permission. GITHUB_TOKEN cannot hold it, so auto-merge cannot land this one; merge it by hand."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Wait for checks
+        if: steps.guard.outputs.skip == 'false'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
@@ -56,33 +74,27 @@ jobs:
           exit 1
 
       - name: Approve pull request
+        if: steps.guard.outputs.skip == 'false'
         run: gh pr review --approve "$PR_URL" --body "Auto-approved Dependabot dependency update."
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Enable auto-merge
+        if: steps.guard.outputs.skip == 'false'
         run: |
           set -euo pipefail
-          for _ in $(seq 1 6); do
-            state=$(gh pr view "$PR_URL" --json state --jq .state)
-            if [ "$state" != "OPEN" ]; then
-              echo "Pull request is $state; nothing to do."
-              exit 0
-            fi
-            auto=$(gh pr view "$PR_URL" --json autoMergeRequest --jq '.autoMergeRequest != null')
-            if [ "$auto" = "true" ]; then
-              echo "Auto-merge is already enabled."
-              exit 0
-            fi
-            if gh pr merge --auto --squash "$PR_URL"; then
-              exit 0
-            fi
-            echo "Auto-merge failed; retrying in 10s..."
-            sleep 10
-          done
-          echo "Could not enable auto-merge."
-          exit 1
+          state=$(gh pr view "$PR_URL" --json state --jq .state)
+          if [ "$state" != "OPEN" ]; then
+            echo "Pull request is $state; nothing to do."
+            exit 0
+          fi
+          auto=$(gh pr view "$PR_URL" --json autoMergeRequest --jq '.autoMergeRequest != null')
+          if [ "$auto" = "true" ]; then
+            echo "Auto-merge is already enabled."
+            exit 0
+          fi
+          gh pr merge --auto --squash "$PR_URL"
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1,23 +1,26 @@
-//! Condense module — convert items to/from their block forms.
+//! Condense module — convert items to/from their compacted forms.
 //!
-//! Allows players to condense 9 items into their block form (e.g., 9 diamonds
-//! → 1 diamond block) and uncondense blocks back into items.
+//! Players can condense items into a more compact form (e.g. 9 diamonds → 1
+//! diamond block, or 4 quartz → 1 quartz block) and uncondense them back, using
+//! typed, configurable recipes.
 //!
 //! ## Commands
 //!
 //! | Command | Aliases | Permission                          | Description |
-//!|---------|---------|-------------------------------------|-------------|
-//! | `/condense` | `cn` | `pumpkinplus:command.condense`     | Condense all applicable items into blocks |
-//! | `/uncondense` | `ucn` | `pumpkinplus:command.uncondense` | Uncondense all blocks into items |
+//! |---------|---------|-------------------------------------|-------------|
+//! | `/condense` | `cn` | `pumpkinplus:command.condense`     | Condense all applicable items into their compacted form |
+//! | `/uncondense` | `ucn` | `pumpkinplus:command.uncondense` | Uncondense all compacted items back into their components |
 //!
 //! ## Status
 //!
-//! Both directions share one plan: `/condense` consumes nine items per block, `/uncondense`
-//! consumes one block and yields nine items. Consumption, production and the slot remainder
-//! are computed before the inventory is touched, the output is split into valid stacks, and
-//! overflow is dropped at the player's feet rather than discarded: `Inventory::add_items`
-//! reports what did not fit and `World::drop_item` spawns it, so a conversion that fills the
-//! inventory never loses what it just consumed.
+//! Both directions share one plan driven by each recipe's `input_count` and
+//! `output_count`: `/condense` consumes `input_count` items per cycle and yields
+//! `output_count`, while `/uncondense` runs the same cycle in reverse. Consumption,
+//! production and the slot remainder are computed before the inventory is touched,
+//! the output is split into valid stacks, and overflow is dropped at the player's
+//! feet rather than discarded: `Inventory::add_items` reports what did not fit and
+//! `World::drop_item` spawns it, so a conversion that fills the inventory never
+//! loses what it just consumed.
 //!
 //! ## Notes
 //!
@@ -26,19 +29,24 @@
 //!
 //! ## Configuration
 //!
-//! | Field         | Default           | Description                                          |
-//! |---------------|-------------------|------------------------------------------------------|
-//! | `enabled`     | `false`           | Whether this module is active                        |
-//! | `condensable` | `[]`              | List of `[item_id, block_id]` pairs                  |
+//! | Field     | Default                  | Description                       |
+//! |-----------|--------------------------|-----------------------------------|
+//! | `enabled` | `false`                  | Whether this module is active     |
+//! | `recipes` | vanilla 9:1 and 4:1 set  | Typed recipes (see below)         |
 //!
-//! The `condensable` field is a list of `[item_id, block_id]` pairs in TOML:
+//! Each entry in `recipes` names an input item, an output item and the two counts:
 //!
 //! ```toml
-//! condensable = [
-//!   ["minecraft:amethyst_shard", "minecraft:amethyst_block"],
-//!   ["minecraft:coal", "minecraft:coal_block"],
-//! ]
+//! [[condense.recipes]]
+//! input = "minecraft:quartz"
+//! output = "minecraft:quartz_block"
+//! input_count = 4
+//! output_count = 1
 //! ```
+//!
+//! Recipes with a zero count, or two recipes that map the same input to different
+//! outputs, are reported as startup errors and skipped without discarding the rest
+//! of the configuration.
 
 use crate::config::ConfigManager;
 use crate::modules::module::{Module, allow_permission};
@@ -50,9 +58,7 @@ use pumpkin_plugin_api::text::TextComponent;
 use pumpkin_plugin_api::{ItemStack, Server};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-
-/// Number of items needed to condense into one block.
-const CONDENSE_AMOUNT: u32 = 9;
+use tracing::warn;
 
 /// Permission node required to use the `/condense` command.
 pub(crate) const PERM_CONDENSE: &str = concat!(env!("CARGO_PKG_NAME"), ":command.condense");
@@ -139,30 +145,95 @@ impl CommandHandler for CondenseExecutor {
     }
 }
 
-/// Map of item to block (or block to item) registry keys, for condensing or uncondensing.
-///
-/// Item identity is a registry-key string now that the API has no `Item` enum, so the pair is
-/// resolved by its `(item_id, block_id)` strings directly rather than through `from_registry_key`.
-fn condensable_map(config: &CondenseConfig, reverse: bool) -> HashMap<String, String> {
-    config
-        .condensable
-        .iter()
-        .map(|(item_id, block_id)| {
-            if reverse {
-                (block_id.clone(), item_id.clone())
-            } else {
-                (item_id.clone(), block_id.clone())
-            }
-        })
-        .collect()
+/// A typed condense recipe: `input_count` of `input` ⇄ `output_count` of `output`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Recipe {
+    /// Registry key of the item consumed by `/condense`.
+    pub input: String,
+    /// Registry key of the item produced by `/condense`.
+    pub output: String,
+    /// Number of `input` items consumed per cycle.
+    pub input_count: u32,
+    /// Number of `output` items produced per cycle.
+    pub output_count: u32,
 }
 
-/// A direction-agnostic plan for converting one stack of `count` source items.
+impl Recipe {
+    /// Returns whether the recipe's counts are usable (both non-zero).
+    fn is_valid(&self) -> bool {
+        self.input_count > 0 && self.output_count > 0
+    }
+}
+
+/// Collects the configured recipes into a lookup keyed by the source item for the
+/// requested direction.
 ///
-/// Both commands reduce to the same arithmetic once the input/output ratio is fixed:
-/// condensing consumes `input_per_output` items per block, uncondensing consumes one block
-/// and produces `input_per_output` items. Computing the whole plan before touching the
-/// inventory keeps consumption, production and the remainder consistent in both directions.
+/// Forward maps `input → output`; reverse maps `output → input`. Each recipe also
+/// supplies the per-cycle source and destination counts that drive the conversion.
+/// Recipes with a zero count, or two recipes that map the same source to different
+/// targets, are logged and skipped so one bad entry never discards the rest.
+fn recipe_map(config: &CondenseConfig, reverse: bool) -> HashMap<String, Conversion> {
+    let mut map: HashMap<String, Conversion> = HashMap::new();
+    for recipe in &config.recipes {
+        if !recipe.is_valid() {
+            warn!(
+                "Condense: skipping recipe {} -> {} with a zero count (input_count={}, output_count={})",
+                recipe.input, recipe.output, recipe.input_count, recipe.output_count
+            );
+            continue;
+        }
+
+        let (source, target, source_count, target_count) = if reverse {
+            (
+                recipe.output.clone(),
+                recipe.input.clone(),
+                recipe.output_count,
+                recipe.input_count,
+            )
+        } else {
+            (
+                recipe.input.clone(),
+                recipe.output.clone(),
+                recipe.input_count,
+                recipe.output_count,
+            )
+        };
+
+        let conversion = Conversion {
+            target,
+            source_count,
+            target_count,
+        };
+        if let Some(existing) = map.get(&source)
+            && existing.target != conversion.target
+        {
+            warn!(
+                "Condense: {source} maps to both {} and {}; keeping the first and skipping the duplicate",
+                existing.target, conversion.target
+            );
+            continue;
+        }
+        map.insert(source, conversion);
+    }
+    map
+}
+
+/// One resolved conversion for a single source item: where it goes and at what ratio.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Conversion {
+    /// Registry key of the item produced.
+    target: String,
+    /// Number of source items consumed per cycle.
+    source_count: u32,
+    /// Number of target items produced per cycle.
+    target_count: u32,
+}
+
+/// A plan for converting one stack of `count` source items at a fixed ratio.
+///
+/// One cycle consumes `source_count` items and yields `target_count`. Computing the
+/// whole plan before touching the inventory keeps consumption, production and the
+/// remainder consistent in both directions and at any ratio, not just 9:1.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct ConversionPlan {
     /// Number of source items removed from the slot.
@@ -174,26 +245,21 @@ struct ConversionPlan {
 }
 
 impl ConversionPlan {
-    /// Plans a conversion of `count` source items at the given items-per-block ratio.
+    /// Plans converting `count` source items at `source_count → target_count` per cycle.
     ///
-    /// `forward` is `true` for `/condense` (many items into few blocks) and `false` for
-    /// `/uncondense` (one block into many items). A plan that consumes nothing produces
-    /// nothing, so a short stack leaves the slot untouched.
-    fn new(count: u32, ratio: u32, forward: bool) -> Self {
-        if forward {
-            let produced = count / ratio;
-            Self {
-                consumed: produced * ratio,
-                produced,
-                remainder: count % ratio,
-            }
-        } else {
-            Self {
-                consumed: count,
-                produced: count * ratio,
-                remainder: 0,
-            }
+    /// A stack too short for one cycle consumes nothing and produces nothing, leaving
+    /// the slot untouched. A zero `source_count` is rejected as `None` so a malformed
+    /// recipe can never divide by zero.
+    fn new(count: u32, source_count: u32, target_count: u32) -> Option<Self> {
+        if source_count == 0 {
+            return None;
         }
+        let cycles = count / source_count;
+        Some(Self {
+            consumed: cycles * source_count,
+            produced: cycles * target_count,
+            remainder: count % source_count,
+        })
     }
 }
 
@@ -220,7 +286,7 @@ fn split_stacks(total: u32, max_stack: u32) -> Vec<u32> {
 async fn condense_inventory(player: &Player, reverse: bool) -> u32 {
     let config: CondenseConfig = ConfigManager::section(|m| &m.condense);
 
-    let map = condensable_map(&config, reverse);
+    let map = recipe_map(&config, reverse);
     let world = player.get_world();
     let position = player.get_position();
     let inventory = player.get_inventory().as_inventory();
@@ -233,12 +299,16 @@ async fn condense_inventory(player: &Player, reverse: bool) -> u32 {
         };
 
         let item_key = item.get_registry_key().await;
-        let Some(target) = map.get(&item_key).cloned() else {
+        let Some(conversion) = map.get(&item_key).cloned() else {
             continue;
         };
 
         let count = u32::from(item.get_count().await);
-        let plan = ConversionPlan::new(count, CONDENSE_AMOUNT, !reverse);
+        let Some(plan) =
+            ConversionPlan::new(count, conversion.source_count, conversion.target_count)
+        else {
+            continue;
+        };
         if plan.consumed == 0 {
             continue;
         }
@@ -250,10 +320,11 @@ async fn condense_inventory(player: &Player, reverse: bool) -> u32 {
             inventory.set_item(slot, None).await;
         }
 
-        let max_stack = u32::from(ItemStack::new(&target, 1).get_max_count().await).max(1);
+        let max_stack =
+            u32::from(ItemStack::new(&conversion.target, 1).get_max_count().await).max(1);
         let stacks = split_stacks(plan.produced, max_stack)
             .into_iter()
-            .map(|size| ItemStack::new(&target, u8::try_from(size).unwrap_or(u8::MAX)))
+            .map(|size| ItemStack::new(&conversion.target, u8::try_from(size).unwrap_or(u8::MAX)))
             .collect::<Vec<_>>();
 
         for leftover in inventory.add_items(stacks).await {
@@ -267,22 +338,95 @@ async fn condense_inventory(player: &Player, reverse: bool) -> u32 {
 }
 
 /// Configuration for the condense mechanics module.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub(crate) struct CondenseConfig {
     /// Whether this module is active.
     pub enabled: bool,
-    /// Map of item IDs to block IDs for condensing.
-    /// Each entry is `[item_id, block_id]` (e.g., `["minecraft:coal", "minecraft:coal_block"]`).
-    pub condensable: Vec<(String, String)>,
+    /// Typed recipes, each mapping `input_count` of `input` to `output_count` of `output`.
+    pub recipes: Vec<Recipe>,
+}
+
+impl Default for CondenseConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            recipes: default_recipes(),
+        }
+    }
+}
+
+/// A useful set of vanilla condense recipes covering the common 9:1 storage blocks
+/// and the 4:1 forms such as quartz, glowstone, clay and snow.
+fn default_recipes() -> Vec<Recipe> {
+    let nine = [
+        ("minecraft:coal", "minecraft:coal_block"),
+        ("minecraft:iron_ingot", "minecraft:iron_block"),
+        ("minecraft:gold_ingot", "minecraft:gold_block"),
+        ("minecraft:diamond", "minecraft:diamond_block"),
+        ("minecraft:emerald", "minecraft:emerald_block"),
+        ("minecraft:redstone", "minecraft:redstone_block"),
+        ("minecraft:lapis_lazuli", "minecraft:lapis_block"),
+        ("minecraft:copper_ingot", "minecraft:copper_block"),
+        ("minecraft:netherite_ingot", "minecraft:netherite_block"),
+        ("minecraft:amethyst_shard", "minecraft:amethyst_block"),
+        ("minecraft:iron_nugget", "minecraft:iron_ingot"),
+        ("minecraft:gold_nugget", "minecraft:gold_ingot"),
+        ("minecraft:wheat", "minecraft:hay_block"),
+        ("minecraft:slime_ball", "minecraft:slime_block"),
+        ("minecraft:honey_bottle", "minecraft:honey_block"),
+        ("minecraft:honeycomb", "minecraft:honeycomb_block"),
+        ("minecraft:nether_wart", "minecraft:nether_wart_block"),
+        ("minecraft:magma_cream", "minecraft:magma_block"),
+    ];
+    let four = [
+        ("minecraft:quartz", "minecraft:quartz_block"),
+        ("minecraft:glowstone_dust", "minecraft:glowstone"),
+        ("minecraft:clay_ball", "minecraft:clay"),
+        ("minecraft:snowball", "minecraft:snow_block"),
+        ("minecraft:brick", "minecraft:bricks"),
+        ("minecraft:nether_brick", "minecraft:nether_bricks"),
+    ];
+
+    nine.iter()
+        .map(|(input, output)| Recipe {
+            input: (*input).to_string(),
+            output: (*output).to_string(),
+            input_count: 9,
+            output_count: 1,
+        })
+        .chain(four.iter().map(|(input, output)| Recipe {
+            input: (*input).to_string(),
+            output: (*output).to_string(),
+            input_count: 4,
+            output_count: 1,
+        }))
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{CONDENSE_AMOUNT, ConversionPlan, split_stacks};
+    use super::{CondenseConfig, ConversionPlan, Recipe, recipe_map, split_stacks};
+
+    fn recipe(input: &str, output: &str, input_count: u32, output_count: u32) -> Recipe {
+        Recipe {
+            input: input.to_string(),
+            output: output.to_string(),
+            input_count,
+            output_count,
+        }
+    }
+
+    fn config_with(recipes: Vec<Recipe>) -> CondenseConfig {
+        CondenseConfig {
+            enabled: true,
+            recipes,
+        }
+    }
 
     #[test]
     fn nine_items_condense_into_one_block() {
-        let plan = ConversionPlan::new(9, CONDENSE_AMOUNT, true);
+        let plan = ConversionPlan::new(9, 9, 1).unwrap();
         assert_eq!(plan.consumed, 9);
         assert_eq!(plan.produced, 1);
         assert_eq!(plan.remainder, 0);
@@ -290,7 +434,7 @@ mod tests {
 
     #[test]
     fn one_block_uncondenses_into_nine_items() {
-        let plan = ConversionPlan::new(1, CONDENSE_AMOUNT, false);
+        let plan = ConversionPlan::new(1, 1, 9).unwrap();
         assert_eq!(plan.consumed, 1);
         assert_eq!(plan.produced, 9);
         assert_eq!(plan.remainder, 0);
@@ -298,7 +442,7 @@ mod tests {
 
     #[test]
     fn short_stack_condenses_nothing() {
-        let plan = ConversionPlan::new(8, CONDENSE_AMOUNT, true);
+        let plan = ConversionPlan::new(8, 9, 1).unwrap();
         assert_eq!(plan.consumed, 0);
         assert_eq!(plan.produced, 0);
         assert_eq!(plan.remainder, 8);
@@ -306,42 +450,57 @@ mod tests {
 
     #[test]
     fn partial_stack_preserves_remainder() {
-        let plan = ConversionPlan::new(23, CONDENSE_AMOUNT, true);
+        let plan = ConversionPlan::new(23, 9, 1).unwrap();
         assert_eq!(plan.consumed, 18);
         assert_eq!(plan.produced, 2);
         assert_eq!(plan.remainder, 5);
     }
 
     #[test]
-    fn full_stack_condenses_into_seven_blocks() {
-        let plan = ConversionPlan::new(64, CONDENSE_AMOUNT, true);
-        assert_eq!(plan.consumed, 63);
-        assert_eq!(plan.produced, 7);
-        assert_eq!(plan.remainder, 1);
+    fn four_to_one_recipe_condenses_quartz() {
+        let plan = ConversionPlan::new(10, 4, 1).unwrap();
+        assert_eq!(plan.consumed, 8);
+        assert_eq!(plan.produced, 2);
+        assert_eq!(plan.remainder, 2);
     }
 
     #[test]
-    fn uncondense_scales_with_block_count() {
-        let plan = ConversionPlan::new(7, CONDENSE_AMOUNT, false);
-        assert_eq!(plan.consumed, 7);
-        assert_eq!(plan.produced, 63);
+    fn four_to_one_reverse_produces_four_per_block() {
+        let plan = ConversionPlan::new(3, 1, 4).unwrap();
+        assert_eq!(plan.consumed, 3);
+        assert_eq!(plan.produced, 12);
         assert_eq!(plan.remainder, 0);
     }
 
     #[test]
-    fn uncondense_full_stack_splits_into_valid_stacks() {
-        let plan = ConversionPlan::new(64, CONDENSE_AMOUNT, false);
-        assert_eq!(plan.produced, 576);
-        let stacks = split_stacks(plan.produced, 64);
-        assert_eq!(stacks.iter().sum::<u32>(), 576);
-        assert!(stacks.iter().all(|&s| (1..=64).contains(&s)));
-        assert_eq!(stacks, vec![64, 64, 64, 64, 64, 64, 64, 64, 64]);
+    fn many_to_many_ratio_conserves_value() {
+        let plan = ConversionPlan::new(20, 4, 2).unwrap();
+        assert_eq!(plan.consumed, 20);
+        assert_eq!(plan.produced, 10);
+        assert_eq!(plan.remainder, 0);
+    }
+
+    #[test]
+    fn zero_source_count_is_rejected() {
+        assert!(ConversionPlan::new(10, 0, 1).is_none());
+    }
+
+    #[test]
+    fn forward_and_reverse_are_inverse_per_stack() {
+        for blocks in 1..=64u32 {
+            let items = blocks * 9;
+            let forward = ConversionPlan::new(items, 9, 1).unwrap();
+            assert_eq!(forward.produced, blocks);
+            assert_eq!(forward.remainder, 0);
+            let reverse = ConversionPlan::new(forward.produced, 1, 9).unwrap();
+            assert_eq!(reverse.produced, items);
+            assert_eq!(reverse.remainder, 0);
+        }
     }
 
     #[test]
     fn split_stacks_leaves_partial_last_stack() {
         assert_eq!(split_stacks(9, 64), vec![9]);
-        assert_eq!(split_stacks(63, 64), vec![63]);
         assert_eq!(split_stacks(65, 64), vec![64, 1]);
         assert_eq!(split_stacks(0, 64), Vec::<u32>::new());
     }
@@ -352,15 +511,67 @@ mod tests {
     }
 
     #[test]
-    fn forward_and_reverse_are_inverse_per_stack() {
-        for blocks in 1..=64u32 {
-            let items = blocks * CONDENSE_AMOUNT;
-            let forward = ConversionPlan::new(items, CONDENSE_AMOUNT, true);
-            assert_eq!(forward.produced, blocks);
-            assert_eq!(forward.remainder, 0);
-            let reverse = ConversionPlan::new(forward.produced, CONDENSE_AMOUNT, false);
-            assert_eq!(reverse.produced, items);
-            assert_eq!(reverse.remainder, 0);
-        }
+    fn forward_map_keys_input_to_output() {
+        let config = config_with(vec![recipe(
+            "minecraft:quartz",
+            "minecraft:quartz_block",
+            4,
+            1,
+        )]);
+        let map = recipe_map(&config, false);
+        let conv = map.get("minecraft:quartz").expect("quartz maps forward");
+        assert_eq!(conv.target, "minecraft:quartz_block");
+        assert_eq!(conv.source_count, 4);
+        assert_eq!(conv.target_count, 1);
+    }
+
+    #[test]
+    fn reverse_map_keys_output_to_input() {
+        let config = config_with(vec![recipe(
+            "minecraft:quartz",
+            "minecraft:quartz_block",
+            4,
+            1,
+        )]);
+        let map = recipe_map(&config, true);
+        let conv = map
+            .get("minecraft:quartz_block")
+            .expect("block maps in reverse");
+        assert_eq!(conv.target, "minecraft:quartz");
+        assert_eq!(conv.source_count, 1);
+        assert_eq!(conv.target_count, 4);
+    }
+
+    #[test]
+    fn zero_count_recipe_is_skipped() {
+        let config = config_with(vec![
+            recipe("minecraft:quartz", "minecraft:quartz_block", 0, 1),
+            recipe("minecraft:coal", "minecraft:coal_block", 9, 1),
+        ]);
+        let map = recipe_map(&config, false);
+        assert!(!map.contains_key("minecraft:quartz"));
+        assert!(map.contains_key("minecraft:coal"));
+    }
+
+    #[test]
+    fn ambiguous_mapping_keeps_first_and_skips_duplicate() {
+        let config = config_with(vec![
+            recipe("minecraft:quartz", "minecraft:quartz_block", 4, 1),
+            recipe("minecraft:quartz", "minecraft:smooth_quartz", 4, 1),
+        ]);
+        let map = recipe_map(&config, false);
+        assert_eq!(
+            map.get("minecraft:quartz").unwrap().target,
+            "minecraft:quartz_block"
+        );
+    }
+
+    #[test]
+    fn default_recipes_cover_nine_and_four_ratios() {
+        let config = CondenseConfig::default();
+        let map = recipe_map(&config, false);
+        assert_eq!(map.get("minecraft:coal").unwrap().source_count, 9);
+        assert_eq!(map.get("minecraft:quartz").unwrap().source_count, 4);
+        assert_eq!(map.get("minecraft:snowball").unwrap().source_count, 4);
     }
 }

@@ -1,7 +1,7 @@
-//! Spawn Egg module — rare spawn egg drops from mob deaths.
+//! Spawn Egg module — planned rare spawn egg drops from mob deaths.
 //!
-//! When any entity dies, there is a small chance (0.1%) for it to drop its
-//! corresponding spawn egg.
+//! The intended mechanic gives an entity a small chance (0.1%) to drop its
+//! corresponding spawn egg on death. The current handler does not drop an egg.
 //!
 //! ## Status
 //!
@@ -15,9 +15,8 @@
 //! | API | Purpose |
 //! |-----|---------|
 //! | `EntityDeathEvent` entity reference | Resolve the dead entity (currently only `entity_id: s32` is exposed) |
-//! | `Entity.get_type()` | Determine the dead entity's type |
 //! | `EntityType.to_spawn_egg()` | Convert entity type to spawn egg item (e.g., `Zombie` → `ZombieSpawnEgg`) |
-//! | `EntityDeathEvent` drops list / `World.drop_item_at()` | Add or spawn the egg at the death location |
+//! | `EntityDeathEvent` drops list / death position | Add or spawn the egg at the death location; `World.drop_item` itself is available |
 //! | Random source or `Context.random_f32()` | Roll the 0.1% drop chance |
 //!
 //! ## Configuration
@@ -40,7 +39,7 @@ use serde::{Deserialize, Serialize};
 #[allow(dead_code, reason = "used once random-source host call is available")]
 pub(crate) const DROP_CHANCE: f32 = 0.001;
 
-/// Handles spawn egg drops from mob deaths.
+/// Handles entity death events for the planned spawn egg drop mechanic.
 ///
 /// See module-level docs for the current implementation status and missing APIs.
 #[derive(Default)]
@@ -70,12 +69,10 @@ impl EventHandler<EntityDeathEvent> for SpawnEgg {
             //      source; a `Context.random_f32()` host call would suffice.
             //   2. Resolve the dead entity from `event.entity_id` — currently the
             //      event only exposes the raw ID, not an `Entity` reference.
-            //   3. `Entity.get_type()` returning the entity type so we can pick
-            //      the matching spawn egg.
-            //   4. `EntityType.to_spawn_egg()` (or a lookup table in the API) to
+            //   3. `EntityType.to_spawn_egg()` (or a lookup table in the API) to
             //      map the entity type to the spawn egg `Item`.
-            //   5. A drops list on the event, or `World.drop_item_at()` to spawn
-            //      the egg at the death location.
+            //   4. A drops list on the event, or a death position for the available
+            //      `World.drop_item()` call.
             //
             // Reference (IllyriaPlus):
             //   if rand.nextFloat() < DROP_CHANCE {

@@ -17,8 +17,8 @@
 | **Core API**      | [pumpkin-plugin-api](https://crates.io/crates/pumpkin-plugin-api) | Minecraft server plugin API (crates.io) |
 | **Language**      | Rust 2024                                                   | Systems language                 |
 | **Build Tool**    | Cargo                                                       | Build automation                 |
-| **Serialization** | serde + json                                                | Config serialization             |
-| **Config**        | config                                                      | JSON config with merge semantics |
+| **Serialization** | serde + toml                                                | Config serialization             |
+| **Config**        | config                                                      | TOML config with merge semantics |
 | **Logging**       | tracing                                                     | Structured logging               |
 | **Docs**          | rustdoc (via `cargo doc`)                                   | API documentation                |
 
@@ -42,11 +42,17 @@
 Build tasks run through [just](https://github.com/casey/just) (cross-platform; see the `justfile` for all recipes).
 
 ```bash
-# Build the WASM plugin (debug), fetch the Pumpkin nightly server, and copy to .server/plugins/
+# Run the full local validation suite: lint, fmt-check, test, deps-audit, build
+just validate
+
+# Build the release WASM plugin and copy it to .server/plugins/
 just build-copy
 
 # Build the WASM plugin (release)
 just build
+
+# Run unit tests on the auto-detected host target
+just test
 
 # Check dependency licenses, advisories, bans, and sources.
 just deps-audit
@@ -72,8 +78,7 @@ running, so a build that warns it cannot connect wants `sccache --start-server`.
 
 1. **Registration**: Via `register_plugin!(PumpkinPlus)` macro
 2. **`on_load`** (async):
-    - Initializes `ConfigManager` (loads/creates `config.toml`)
-    - Registers all module configs
+    - Loads and persists `config.toml` through `ConfigManager`
     - `await`s `Module::register` for each enabled module
 3. **`on_unload`** (async): Logs farewell message
 
@@ -107,27 +112,27 @@ Modules are plain structs (not singletons), registered by calling `.register(con
 | ----------- | -------------------------------- | ------------------------------------------------------------------------------ |
 | `Griefing`  | `src/modules/entity/griefing.rs` | Prevents mob griefing (block changes and explosions) for configured entities   |
 | `Silence`   | `src/modules/entity/silence.rs`  | Toggles mob silent state with an amethyst shard                                |
-| `SpawnEgg`  | `src/modules/entity/spawn_egg.rs`| Rare spawn egg drops from mob deaths                                           |
-| `Tameable`  | `src/modules/entity/tameable.rs` | Pet ownership transfer between players using a lead                            |
-| `Anvil`     | `src/modules/player/anvil.rs`    | Custom anvil operations (disenchant, cost bypass)                              |
-| `Condense`  | `src/modules/player/condense.rs` | Condense/uncondense items and their block forms (`/condense`, `/uncondense`)   |
+| `SpawnEgg`  | `src/modules/entity/spawn_egg.rs`| Stub for rare spawn egg drops; no eggs are currently dropped                   |
+| `Tameable`  | `src/modules/entity/tameable.rs` | Partial pet-transfer interaction handling; ownership is not transferred        |
+| `Anvil`     | `src/modules/player/anvil.rs`    | Stub for custom anvil operations; no anvil behavior is registered              |
+| `Condense`  | `src/modules/player/condense.rs` | Convert configured item/block pairs (`/condense`, `/uncondense`)               |
 | `Enderchest`| `src/modules/player/enderchest.rs`| Portable per-player enderchest via right-click                                |
-| `Head`      | `src/modules/player/head.rs`     | Rare player head drops on death                                                |
-| `Locator`   | `src/modules/player/locator.rs`  | Locator bar color customization (`/locator` command)                           |
+| `Head`      | `src/modules/player/head.rs`     | Stub for rare player head drops; no heads are currently dropped                |
+| `Locator`   | `src/modules/player/locator.rs`  | Locator command stub; validates input without changing waypoint colors         |
 | `Nickname`  | `src/modules/player/nickname.rs` | Player nicknames (`/nickname` command)                                         |
 | `Xp`        | `src/modules/player/xp.rs`       | Convert experience into experience bottles                                     |
-| `Messages`  | `src/modules/server/messages.rs` | Custom join/leave/kick/death messages                                          |
+| `Messages`  | `src/modules/server/messages.rs` | Custom join/leave/login-kick/death messages                                    |
 | `Tablist`   | `src/modules/server/tablist.rs`  | Dynamic tab list header/footer with `{player}`, `{online}`, `{tps}`, `{mspt}`  |
 | `Openable`  | `src/modules/world/openable.rs`  | Double-door synchronization and a knock mechanic                               |
 
 ### Placeholders
 
-| Placeholder | Available in       | Description                   |
-| ----------- | ------------------ | ----------------------------- |
-| `{player}`  | All message fields | Player's display name         |
-| `{online}`  | `header`, `footer` | Number of online players      |
-| `{tps}`     | `header`, `footer` | Server TPS (ticks per second) |
-| `{mspt}`    | `header`, `footer` | Milliseconds per tick         |
+| Placeholder | Available in                                      | Description                   |
+| ----------- | ------------------------------------------------- | ----------------------------- |
+| `{player}`  | `messages.*`, `tablist.header`, `tablist.footer` | Player's display name         |
+| `{online}`  | `tablist.header`, `tablist.footer`               | Number of online players      |
+| `{tps}`     | `tablist.header`, `tablist.footer`               | Server TPS (ticks per second) |
+| `{mspt}`    | `tablist.header`, `tablist.footer`               | Milliseconds per tick         |
 
 ### Project Structure
 
@@ -151,18 +156,18 @@ src/
     ├── entity/
     │   ├── griefing.rs       # Mob griefing prevention
     │   ├── silence.rs        # Mob silencing
-    │   ├── spawn_egg.rs      # Spawn egg drops
-    │   └── tameable.rs       # Pet ownership transfer
+    │   ├── spawn_egg.rs      # Spawn egg drop stub
+    │   └── tameable.rs       # Partial pet transfer interactions
     ├── player/
-    │   ├── anvil.rs          # Custom anvil operations
+    │   ├── anvil.rs          # Custom anvil operations stub
     │   ├── condense.rs       # Item condensing
-    │   ├── enderchest.rs     # Enderchest sharing
-    │   ├── head.rs           # Player head drops
-    │   ├── locator.rs        # Locator bar commands
+    │   ├── enderchest.rs     # Portable enderchest access
+    │   ├── head.rs           # Player head drop stub
+    │   ├── locator.rs        # Locator color command stub
     │   ├── nickname.rs       # Nicknames
     │   └── xp.rs             # XP to bottle
     ├── server/
-    │   ├── messages.rs       # Join/leave/kick/death messages
+    │   ├── messages.rs       # Join/leave/login-kick/death messages
     │   └── tablist.rs        # Tab list header/footer
     └── world/
         └── openable.rs       # Double door sync
@@ -210,8 +215,8 @@ src/
 
 ## Testing
 
-- Unit tests live in `src/config.rs` under `#[cfg(test)]` (config merge semantics: `merge_config`)
-- Run with `cargo test --target x86_64-unknown-linux-gnu`: `.cargo/config.toml` pins the build target to `wasm32-wasip3`, whose binaries can't execute natively, so the host target must be passed explicitly
+- Unit tests live beside the pure helpers in `src/config.rs`, `src/utils/`, and `src/mirror_types/`
+- Run them with `just test`, which auto-detects the host with `rustc --print host-tuple`: `.cargo/config.toml` defaults to `wasm32-wasip3`, whose binaries can't execute natively
 - Integration testing: build WASM and load in Pumpkin server
 
 ## Important Notes
@@ -219,7 +224,7 @@ src/
 - All modules disabled by default (`enabled: false`)
 - Config file auto-created with defaults on first load
 - WASM output must be copied to server's `plugins/` folder
-- Pumpkin server must support WASM plugins (WASI Preview 2)
+- Pumpkin server must support WASM plugins (WASI Preview 3)
 - Plugin API is unstable and may change
 
 ## Claude Code Workflow
@@ -254,7 +259,8 @@ src/
 
 GitHub Actions workflows in `.github/workflows/`:
 
-- **rust.yml** — Lints and builds the WASM plugin on push/PR, publishes the nightly release
+- **general.yml** — Runs Lint, Test, and Build jobs for pushes and pull requests targeting `main`, plus manual dispatches. Lint covers clippy, formatting, and cargo-deny; Build compiles the release `wasm32-wasip3` plugin.
+- **Nightly Release** — Requires Lint, Test, and Build, runs only for pushes to `main`, and publishes the nightly prerelease.
 
 ## Adding a New Module
 
@@ -276,9 +282,9 @@ To add a new module, follow these steps:
     - Add a `pub {section}: {Module}Config` field to `MechanicsConfig`
 9. In `src/lib.rs`:
     - Add `pub(crate) mod {module}` under the matching `modules::{category}` block
-    - Add a `{Module}.register(context).await;` line (and its `enabled()` in the count array) in `register_modules`
+    - Import `{Module}` and add it to the `register_modules!` invocation in `register_modules`
 10. Run `cargo build --target wasm32-wasip3` to verify
 
 ## Memory System
 
-This project uses Claude Code's persistent memory in `.claude/memory/`. These files persist across sessions and different PCs. Review `MEMORY.md` for existing context about the user and project.
+Claude Code memory under `.claude/` is local and gitignored, so it is not tracked or shared through the repository. Review `.claude/memory/MEMORY.md` for existing local context when it exists.

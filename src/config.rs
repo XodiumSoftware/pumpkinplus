@@ -40,7 +40,7 @@ impl ConfigManager {
     /// Loads `config.toml`, stores the merged result globally, and persists the
     /// merged file back to disk.
     ///
-    /// Call this once in `Plugin::on_load` after all modules are ready.
+    /// Call this once in `Plugin::on_load` before registering modules.
     pub(crate) fn load(context: &Context) -> PluginConfig {
         let config = PluginConfig::load(context);
         CONFIG.with(|c| *c.borrow_mut() = Some(config.clone()));
@@ -82,7 +82,8 @@ impl PluginConfig {
 
 /// Loads `config.toml` from `data_folder`, merges it over `T::default()`,
 /// writes the merged result back to disk, and returns the typed value. Falls
-/// back to `T::default()` on any error.
+/// back to `T::default()` when the merged value cannot be converted to `T`;
+/// other errors are logged.
 fn load_config_file<T>(data_folder: &Path) -> T
 where
     T: Default + Serialize + for<'de> Deserialize<'de>,

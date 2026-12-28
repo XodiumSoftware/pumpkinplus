@@ -1,7 +1,8 @@
-//! Locator module — customize waypoint locator bar color.
+//! Locator module — waypoint locator bar color command stub.
 //!
-//! Allows players to personalize their waypoint locator bar color using
-//! `/locator` command with named colors, hex codes, or reset to default.
+//! The `/locator` command accepts named colors, hex codes, or `reset`. It
+//! currently validates and acknowledges input without reading or changing the
+//! player's waypoint color.
 //!
 //! ## Status
 //!
@@ -26,10 +27,10 @@
 //!
 //! | Command | Aliases | Permission                    | Description |
 //! |---------|---------|-------------------------------|-------------|
-//! | `/locator` | `lc` | `pumpkinplus:command.locator` | Show current locator color |
-//! | `/locator <color>` | `lc` | `pumpkinplus:command.locator` | Set locator color by name |
-//! | `/locator <hex>` | `lc` | `pumpkinplus:command.locator` | Set locator color by hex code |
-//! | `/locator reset` | `lc` | `pumpkinplus:command.locator` | Reset to default locator color |
+//! | `/locator` | `lc` | `pumpkinplus:command.locator` | Acknowledge a reset; the current color is not read |
+//! | `/locator <color>` | `lc` | `pumpkinplus:command.locator` | Validate and acknowledge a named color without applying it |
+//! | `/locator <hex>` | `lc` | `pumpkinplus:command.locator` | Validate and acknowledge a hex color without applying it |
+//! | `/locator reset` | `lc` | `pumpkinplus:command.locator` | Acknowledge a reset without changing the color |
 //!
 //! `IllyriaPlus` behavior reference:
 //! - Waypoint color stored as player PDC (persistent data container)
@@ -51,7 +52,7 @@ use serde::{Deserialize, Serialize};
 /// Permission node required to use the `/locator` command.
 pub(crate) const PERM_LOCATOR: &str = concat!(env!("CARGO_PKG_NAME"), ":command.locator");
 
-/// Handles locator bar customization.
+/// Handles the waypoint locator color command stub.
 ///
 /// See module-level docs for the current implementation status and missing APIs.
 #[derive(Default)]
@@ -85,7 +86,7 @@ impl Module for Locator {
     }
 }
 
-/// Command executor that gets, sets, or resets the player's locator bar color.
+/// Command executor that validates and acknowledges locator color arguments.
 struct LocatorExecutor;
 
 impl CommandHandler for LocatorExecutor {

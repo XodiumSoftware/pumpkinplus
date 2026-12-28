@@ -1,7 +1,7 @@
 //! `PumpkinPlus` is a [Pumpkin](https://github.com/Pumpkin-MC/Pumpkin) Minecraft plugin written in Rust
 //! that enhances vanilla gameplay without replacing it.
 //!
-//! Every feature is modular and toggled via the plugin's JSON config file.
+//! Every feature is modular and toggled via the plugin's TOML config file.
 //! For installation, configuration, usage, and troubleshooting, see [`GUIDE.md`](../GUIDE.md).
 #![allow(clippy::must_use_candidate)]
 

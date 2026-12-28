@@ -1,7 +1,8 @@
-//! Head module — rare player head drops on death.
+//! Head module — planned rare player head drops on death.
 //!
-//! When a player dies, there is a small chance (1%) for their head to drop
-//! as a player skull item with their profile texture.
+//! The intended mechanic gives a player a small chance (1%) to drop their head
+//! as a player skull item with their profile texture. The current handler does
+//! not drop a head.
 //!
 //! ## Status
 //!
@@ -12,7 +13,7 @@
 //!
 //! | API | Status |
 //! |-----|--------|
-//! | `World.drop_item(pos, stack)` | Available — the old note claimed `drop_item_at` was missing |
+//! | `World.drop_item(pos, stack)` | Available for spawning the head once its position and profile are available |
 //! | `ItemStack` with the `profile` data component | Component exists, but `set_component` takes raw `list<u8>` with no encoder |
 //! | Player skin properties (`get_profile_properties`) | Not in 0.3.0 — needs the `feat/plugin-api-player-profile` branch |
 //! | Random source | Not in 0.3.0 — `rand` gets no entropy under WASI; needs `feat/plugin-api-random` |
@@ -22,7 +23,7 @@
 //!
 //! | Node | Default | Description |
 //! |------|---------|-------------|
-//! | `pumpkinplus:head.drop` | allow | Allows this player's head to drop on death |
+//! | `pumpkinplus:head.drop` | allow | Permission gate for the planned head drop |
 //!
 //! ## Configuration
 //!
@@ -41,10 +42,10 @@ use pumpkin_plugin_api::permission::Permission;
 use pumpkin_plugin_api::{Context, Server};
 use serde::{Deserialize, Serialize};
 
-/// Permission node required for a player's head to drop on death.
+/// Permission gate checked before the planned player head drop.
 pub(crate) const PERM_HEAD_DROP: &str = concat!(env!("CARGO_PKG_NAME"), ":head.drop");
 
-/// Handles player head drops on death.
+/// Handles player death events for the planned head drop mechanic.
 ///
 /// See module-level docs for the current implementation status and missing APIs.
 #[derive(Default)]

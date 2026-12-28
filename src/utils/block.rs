@@ -5,7 +5,7 @@ use pumpkin_plugin_api::world::{BlockStateInfo, get_block_from_state_id, resolve
 /// Checks whether the block described by `info` is an openable structure
 /// (door, trapdoor, or fence gate).
 ///
-/// Uses name-based suffix matching instead of the typed [`BlockType`] registry
+/// Uses name-based suffix matching instead of the typed `BlockType` registry
 /// so that custom/modded openables are detected without hardcoding.
 #[must_use]
 pub(crate) fn is_openable(info: &BlockStateInfo) -> bool {

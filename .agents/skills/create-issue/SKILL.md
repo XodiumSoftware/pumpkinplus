@@ -20,7 +20,7 @@ Use this skill whenever work needs to be recorded as an issue in `XodiumSoftware
 
 - One independent task per issue.
 - Title: imperative, sentence case, no trailing period, no conventional-commit prefix.
-  Example: `Cache merged ASCII wordmark glyphs instead of rebuilding them every frame`.
+  Example: `Document the condense module's configuration defaults`.
 - Body structure:
   - A short context paragraph: what is wrong or missing today, with file paths in backticks.
   - `## Proposal` with concrete steps.

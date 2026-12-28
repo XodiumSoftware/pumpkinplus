@@ -32,7 +32,7 @@ Every module file follows this item order (per `AGENTS.md` code style):
 1. `//!` module docs with a config table
 2. `use` imports
 3. `const` values
-4. `#[derive(Default)] pub struct {Name};`
+4. `#[derive(Default)] pub(crate) struct {Name};`
 5. `impl Module for {Name}` — `enabled()`, then `cmds()`/`perms()`/`events()`
 6. `impl EventHandler<T> for {Name}` blocks
 7. Helper fns (private, at bottom, before the local config struct)
@@ -48,15 +48,15 @@ Never log with `println!` — use `tracing::{info, debug, error}`.
 2. `enabled()` must be:
     ```rust
     fn enabled(&self) -> bool {
-        ConfigManager::get().is_some_and(|cm| cm.mechanics.{snake_name}.enabled)
+        ConfigManager::is_enabled(|m| m.{snake_name}.enabled)
     }
     ```
-3. Override `cmds()`/`perms()` only if there are commands. Permission node pattern: `{PLUGIN_ID}:command.{name}` via `PLUGIN_ID` or `namespaced_id!`. `perms()` returns `Vec<Permission>` paired **by index** with `cmds()`.
+3. Override `cmds()`/`perms()` only if there are commands. Command permission nodes use `{PLUGIN_ID}:command.{name}` through `concat!(env!("CARGO_PKG_NAME"), ":command.{name}")`; event-driven mechanics use a mechanic-specific subpath. Register nodes with `allow_permission`. `Module::register` registers `perms()` and `cmds()` independently, so each command handler must check its own permission.
 4. Define at the bottom of the same file:
     ```rust
     /// Configuration for the {name} module.
     #[derive(Debug, Default, Clone, Serialize, Deserialize)]
-    pub struct {Name}Config {
+    pub(crate) struct {Name}Config {
         /// Whether this module is active.
         pub enabled: bool,
         // module fields...
@@ -64,8 +64,8 @@ Never log with `println!` — use `tracing::{info, debug, error}`.
     ```
 5. Wire the config into `src/modules/module.rs`:
     - Add `pub(crate) use crate::modules::{category}::{name}::{Name}Config;` with the other `pub(crate) use` lines.
-    - Add `pub {snake_name}: {Name}Config,` with a `///` doc comment to `MechanicsConfig` (keep alphabetical with existing fields).
+    - Add `pub {snake_name}: {Name}Config,` with a `///` doc comment to `MechanicsConfig`.
 6. Wire into `src/lib.rs`:
     - Add `pub(crate) mod {name};` inside `mod modules { mod {category} { ... } }`, alphabetical.
     - Add `use crate::modules::{category}::{name}::{Name};` with the other imports.
-    - In `register_modules`, add `{Name}.enabled(),` to the `enabled_modules` count array and `{Name}.register(context).await;` to the registration lines (the `Module` trait is not dyn-compatible, so there is no `modules` vec to append to).
+    - In `register_modules`, add `{Name}` to the `register_modules!` invocation. The macro performs the enabled check, counts enabled modules, and awaits registration; the `Module` trait is not dyn-compatible, so there is no `modules` vec to append to.

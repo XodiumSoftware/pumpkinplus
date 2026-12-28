@@ -1,8 +1,9 @@
-//! Tameable module — transfers pet ownership between players using a lead.
+//! Tameable module — planned pet ownership transfers between players using a lead.
 //!
-//! When a player holding a lead right-clicks another player, and the source
-//! player has a tamed, leashed pet that they own, ownership of the pet is
-//! transferred to the target player and the pet is re-leashed to them.
+//! The intended mechanic transfers a source player's tamed, leashed pet when
+//! they right-click another player with a lead, then re-leashes the pet to the
+//! target. The current implementation resolves the target but does not transfer
+//! ownership.
 //!
 //! ## Status
 //!
@@ -35,7 +36,7 @@
 //!
 //! | Node | Default | Description |
 //! |------|---------|-------------|
-//! | `pumpkinplus:tameable.transfer` | allow | Allows transferring pet ownership with a lead |
+//! | `pumpkinplus:tameable.transfer` | allow | Permission gate for planned pet ownership transfers |
 //!
 //! ## Configuration
 //!
@@ -62,11 +63,11 @@ use pumpkin_plugin_api::{Context, Server};
 use serde::{Deserialize, Serialize};
 use tracing::debug;
 
-/// Permission node required to transfer pet ownership with a lead.
+/// Permission gate for planned pet ownership transfers.
 pub(crate) const PERM_TAMEABLE_TRANSFER: &str =
     concat!(env!("CARGO_PKG_NAME"), ":tameable.transfer");
 
-/// Handles pet ownership transfer between players.
+/// Handles interaction gates for planned pet ownership transfers.
 ///
 /// See module-level docs for the current implementation status and missing APIs.
 #[derive(Default)]

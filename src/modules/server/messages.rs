@@ -29,7 +29,7 @@ use pumpkin_plugin_api::events::{
 use pumpkin_plugin_api::{Context, Server};
 use serde::{Deserialize, Serialize};
 
-/// Handles player join, leave, and kick messages.
+/// Handles player join, leave, login-kick, and death messages.
 #[derive(Default)]
 pub(crate) struct Messages;
 

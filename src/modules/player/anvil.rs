@@ -1,6 +1,6 @@
-//! Anvil module — custom anvil operations including disenchantment and cost bypass.
+//! Anvil module — planned custom anvil operations including disenchantment and cost bypass.
 //!
-//! Provides advanced anvil features:
+//! The intended features are:
 //! - Disenchant: Extract enchantments from items to books
 //! - Cost bypass: Remove "Too Expensive!" limit and allow high-cost operations
 //! - `MiniMessage` rename: Apply formatting to anvil rename text
@@ -41,7 +41,7 @@ use crate::config::ConfigManager;
 use crate::modules::module::Module;
 use serde::{Deserialize, Serialize};
 
-/// Handles custom anvil operations.
+/// Represents the custom anvil operations stub.
 ///
 /// See module-level docs for the current implementation status and missing APIs.
 #[derive(Default)]

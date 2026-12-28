@@ -44,8 +44,9 @@ pub(crate) fn replace_all_placeholders(text: &str, server: &Server, player: &Pla
 /// inside the JSON's `extra` array of the surrounding styled node, so styles
 /// still inherit.
 ///
-/// Falls back to parsing `format` with the placeholder replaced by the plain-text
-/// display name if any JSON step fails.
+/// Returns the originally parsed component if no substitution is made. If the
+/// substituted component cannot be deserialized, falls back to parsing `format`
+/// with the placeholder replaced by the plain-text display name.
 #[must_use]
 pub(crate) fn parse_with_player_component(format: &str, player: &Player) -> TextComponent {
     if !format.contains("{player}") {

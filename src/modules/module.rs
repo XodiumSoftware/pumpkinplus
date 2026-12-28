@@ -118,7 +118,7 @@ pub(crate) trait Module {
 #[serde(default)]
 #[allow(clippy::struct_excessive_bools)]
 pub(crate) struct MechanicsConfig {
-    /// Custom anvil operations (disenchant, cost bypass).
+    /// Configuration for the custom anvil operations stub.
     pub anvil: AnvilConfig,
     /// Item condensing commands.
     pub condense: CondenseConfig,
@@ -126,17 +126,17 @@ pub(crate) struct MechanicsConfig {
     pub griefing: GriefingConfig,
     /// Mob silencing with amethyst shards.
     pub silence: SilenceConfig,
-    /// Spawn egg drops from mob deaths.
+    /// Configuration for the spawn egg drop stub.
     pub spawn_egg: SpawnEggConfig,
-    /// Pet ownership transfer between players.
+    /// Configuration for partial pet-transfer interactions.
     pub tameable: TameableConfig,
-    /// Shared enderchest mechanics.
+    /// Portable per-player enderchest mechanics.
     pub enderchest: EnderchestConfig,
-    /// Player head drops on death.
+    /// Configuration for the player head drop stub.
     pub head: HeadConfig,
-    /// Locator bar color customization.
+    /// Configuration for the locator color command stub.
     pub locator: LocatorConfig,
-    /// Custom join/leave/kick messages.
+    /// Custom join/leave/login-kick/death messages.
     pub messages: MessagesConfig,
     /// Player nickname commands.
     pub nickname: NicknameConfig,
@@ -144,6 +144,6 @@ pub(crate) struct MechanicsConfig {
     pub xp: XpConfig,
     /// Tab list header/footer.
     pub tablist: TablistConfig,
-    /// Double-door synchronization.
+    /// Double-door synchronization and knock mechanics.
     pub openable: OpenableConfig,
 }

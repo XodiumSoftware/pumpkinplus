@@ -13,7 +13,6 @@ If a code change would confuse someone reading the docs, update the docs. Trigge
 
 - New modules, commands, config fields, or placeholders → rustdoc module headers (`//!` tables)
 - Changed config fields or behavior → the owning module's `## Configuration` table
-- New items → the "Available Items" table in `src/modules/items/item.rs`
 - New/changed build steps or features → `GUIDE.md` and `README.md` if relevant
 
 ## Conventions
@@ -31,9 +30,9 @@ If a code change would confuse someone reading the docs, update the docs. Trigge
 3. Check `src/lib.rs` crate docs still describe the plugin accurately.
 4. If `GUIDE.md` mentions affected features, commands, or config keys, update those sections.
 5. Regenerate docs and confirm they build:
-   - `cargo doc --no-deps --target wasm32-wasip2`
+   - `cargo doc --no-deps --target wasm32-wasip3`
    - Fix any broken doc links or rustdoc warnings it reports.
 6. Also confirm lints still pass if doc examples or imports moved:
-   - `cargo clippy --all-targets --all-features --target wasm32-wasip2 -- -W clippy::pedantic -D warnings`
+   - `cargo clippy --all-targets --all-features --target wasm32-wasip3 -- -W clippy::pedantic -D warnings`
 
 After finishing, list the files updated and ask the user if they want to commit.

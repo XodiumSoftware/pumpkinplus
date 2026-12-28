@@ -97,7 +97,7 @@ pub(crate) struct GriefingConfig {
     /// Whether this module is active.
     pub enabled: bool,
     /// Entity types whose griefing actions (block changes and explosions) are blocked.
-    /// Leave empty to disable entity filtering.
+    /// Leave empty to block no entity types.
     #[serde(with = "crate::mirror_types::entity_type::entity_type_vec")]
     pub cancelled_entities: Vec<EntityType>,
 }

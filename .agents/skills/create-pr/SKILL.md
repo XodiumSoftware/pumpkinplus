@@ -51,7 +51,7 @@ Run the CI suite before pushing:
 just validate
 ```
 
-It runs pedantic clippy for `wasm32-wasip3`, the host-target unit tests, formatting, and the release build copied into `.server/plugins/`. CI runs the same clippy and `cargo fmt --all -- --check`, then a release `wasm32-wasip3` build.
+It runs pedantic clippy for `wasm32-wasip3`, formatting, auto-detected host-target unit tests, `cargo deny check`, and the release build. It does not copy the plugin into `.server/plugins/`; use `just build-copy` for that. CI runs separate Lint, Test, and Build jobs. The nightly release requires all three and runs only for pushes to `main`.
 
 There is no integration harness: a behavioural change is only fully verified by loading the release WASM into a Pumpkin server. If that was not done, leave the integration box unchecked and say so.
 

@@ -10,30 +10,6 @@
 //! | `/condense` | `cn` | `pumpkinplus:command.condense`     | Condense all applicable items into blocks |
 //! | `/uncondense` | `ucn` | `pumpkinplus:command.uncondense` | Uncondense all blocks into items |
 //!
-//! ## Condensable Items
-//!
-//! | Item | Block |
-//! |------|-------|
-//! | Amethyst Shard | Amethyst Block |
-//! | Bone Meal | Bone Block |
-//! | Coal | Coal Block |
-//! | Copper Ingot | Copper Block |
-//! | Diamond | Diamond Block |
-//! | Dried Kelp | Dried Kelp Block |
-//! | Emerald | Emerald Block |
-//! | Gold Ingot | Gold Block |
-//! | Gold Nugget | Gold Ingot |
-//! | Iron Ingot | Iron Block |
-//! | Iron Nugget | Iron Ingot |
-//! | Lapis Lazuli | Lapis Block |
-//! | Melon Slice | Melon |
-//! | Nether Wart | Nether Wart Block |
-//! | Netherite Ingot | Netherite Block |
-//! | Quartz | Quartz Block |
-//! | Redstone | Redstone Block |
-//! | Slime Ball | Slime Block |
-//! | Wheat | Hay Block |
-//!
 //! ## Status
 //!
 //! Overflow is dropped at the player's feet rather than discarded: `Inventory::add_item`
@@ -50,14 +26,14 @@
 //! | Field         | Default           | Description                                          |
 //! |---------------|-------------------|------------------------------------------------------|
 //! | `enabled`     | `false`           | Whether this module is active                        |
-//! | `condensable` | see default impl  | Map of item IDs to block IDs (`[item, block]` pairs) |
+//! | `condensable` | `[]`              | List of `[item_id, block_id]` pairs                  |
 //!
-//! The `condensable` field is a list of `[item_id, block_id]` pairs in JSON:
+//! The `condensable` field is a list of `[item_id, block_id]` pairs in TOML:
 //!
-//! ```json
-//! "condensable": [
+//! ```toml
+//! condensable = [
 //!   ["minecraft:amethyst_shard", "minecraft:amethyst_block"],
-//!   ["minecraft:coal", "minecraft:coal_block"]
+//!   ["minecraft:coal", "minecraft:coal_block"],
 //! ]
 //! ```
 

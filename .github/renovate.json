@@ -1,0 +1,18 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", ":disableDependencyDashboard"],
+  "timezone": "Europe/Amsterdam",
+  "schedule": ["* 0-6 * * *"],
+  "commitMessagePrefix": "🤖 ",
+  "semanticCommits": "enabled",
+  "assignees": ["illyrius666"],
+  "separateMajorMinor": true,
+  "pinDigests": true,
+  "packageRules": [
+    {
+      "description": "Merge patch and digest updates unattended",
+      "matchUpdateTypes": ["patch", "pin", "pinDigest", "digest"],
+      "automerge": true
+    }
+  ]
+}

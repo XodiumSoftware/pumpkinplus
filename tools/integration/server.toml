@@ -1,0 +1,12 @@
+# Pinned Pumpkin server used for integration testing.
+#
+# The tag must match the `pumpkin-plugin-api` version in `Cargo.toml`: the API
+# release encodes the supported Minecraft/Pumpkin range, and the server build with
+# the same prefix is the compatible host. Bump both together when adopting a newer
+# API (see AGENTS.md).
+
+# Release tag of the compatible Pumpkin server.
+tag = "0.3.0+26.4-26.70"
+
+# Seconds to wait for the server to finish starting before failing the run.
+startup_timeout_secs = 90

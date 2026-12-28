@@ -215,9 +215,9 @@ src/
 
 ## Testing
 
-- Unit tests live beside the pure helpers in `src/config.rs`, `src/utils/`, and `src/mirror_types/`
+- Unit tests live beside the pure helpers in `src/config.rs`, `src/utils/`, `src/mirror_types/`, and the modules (condense, nickname, xp, tablist, status)
 - Run them with `just test`, which auto-detects the host with `rustc --print host-tuple`: `.cargo/config.toml` defaults to `wasm32-wasip3`, whose binaries can't execute natively
-- Integration testing: build WASM and load in Pumpkin server
+- Integration testing: `just integration` builds the release WASM and boots a pinned Pumpkin server (`tools/integration/`), asserting the plugin loads, generates its config, and logs no errors. It is separate from `just validate` so routine builds stay fast, and runs in CI on demand and on nightly releases. `tools/integration/server.toml` pins the server release, which must share the `pumpkin-plugin-api` version prefix.
 
 ## Important Notes
 

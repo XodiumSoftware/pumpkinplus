@@ -38,6 +38,16 @@ build-copy: build
 doc:
     cargo doc --no-deps --target wasm32-wasip3
 
+# Integration smoke test: boots a pinned Pumpkin server with the release plugin.
+# Separate from `validate` so routine builds stay fast; requires `just build` first.
+[unix]
+integration: build
+    bash tools/integration/run.sh
+
+[windows]
+integration: build
+    pwsh tools/integration/run.ps1
+
 validate: lint fmt-check test deps-audit build
 
 deps-audit:

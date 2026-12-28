@@ -19,6 +19,9 @@
 //! | `EntityDeathEvent` drops list / death position | Add or spawn the egg at the death location; `World.drop_item` itself is available |
 //! | Random source or `Context.random_f32()` | Roll the 0.1% drop chance |
 //!
+//! Tracked upstream in [Pumpkin#5446](https://github.com/Pumpkin-MC/Pumpkin/issues/5446)
+//! (random source, entity death drop hook, entity loot tables / custom drops).
+//!
 //! ## Configuration
 //!
 //! | Field     | Default | Description                     |

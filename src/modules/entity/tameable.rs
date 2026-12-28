@@ -27,6 +27,11 @@
 //! | `Player.get_leashed_entities()` | Find the pets currently leashed to the source player |
 //! | `Entity.set_leash_holder(entity)` | Re-leash the transferred pet to the target player |
 //!
+//! Tracked upstream in [Pumpkin#5446](https://github.com/Pumpkin-MC/Pumpkin/issues/5446)
+//! (leash control). This is the smallest useful API contribution of the unfinished
+//! modules and the first to pursue: owner setters and `is_tamed` already exist, so
+//! only leash enumeration and hand-off are blocked.
+//!
 //! Once those exist, per pet: `Wolf`/`Cat::from_entity(&pet)` → `is_tamed()` &&
 //! `get_owner() == Some(source_uuid)` → `set_owner(Some(target_uuid))` →
 //! re-leash to the target. `Wolf`/`Cat` owner setters and `is_tamed` already

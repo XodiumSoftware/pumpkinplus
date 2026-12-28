@@ -26,6 +26,11 @@
 //! | `Player.give_exp_levels()` | Deduct XP levels for cost |
 //! | Player abilities packet | Creative mode bypass for cost limit |
 //!
+//! Tracked upstream in [Pumpkin#5189](https://github.com/Pumpkin-MC/Pumpkin/issues/5189)
+//! (anvil parity) and the missing-API tracker [Pumpkin#5446](https://github.com/Pumpkin-MC/Pumpkin/issues/5446)
+//! (anvil result write-back). This is the largest upstream effort of the unfinished
+//! modules and is pursued last.
+//!
 //! ## Configuration
 //!
 //! | Field     | Default | Description                     |

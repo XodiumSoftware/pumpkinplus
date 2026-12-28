@@ -17,6 +17,9 @@
 //! | `Player.set_waypoint_color()` | Set the locator bar color |
 //! | `Player.get_waypoint_color()` | Get the current locator bar color |
 //!
+//! Tracked upstream in [Pumpkin#4623](https://github.com/Pumpkin-MC/Pumpkin/issues/4623)
+//! (locator bar) and the missing-API tracker [Pumpkin#5446](https://github.com/Pumpkin-MC/Pumpkin/issues/5446).
+//!
 //! ## Configuration
 //!
 //! | Field     | Default | Description                     |

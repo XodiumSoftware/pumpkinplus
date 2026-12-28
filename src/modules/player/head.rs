@@ -19,6 +19,9 @@
 //! | Random source | Not in 0.3.0 — `rand` gets no entropy under WASI; needs `feat/plugin-api-random` |
 //! | Death position | `player-death-event` carries no position or world, only `player` |
 //!
+//! Tracked upstream in [Pumpkin#5446](https://github.com/Pumpkin-MC/Pumpkin/issues/5446)
+//! (random source, entity death drop hook, typed data components).
+//!
 //! ## Permissions
 //!
 //! | Node | Default | Description |

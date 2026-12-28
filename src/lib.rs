@@ -159,9 +159,10 @@ impl Plugin for PumpkinPlus {
 
     #[expect(
         clippy::unused_async_trait_impl,
-        reason = "Plugin::on_unload is async by the trait; this body only logs"
+        reason = "Plugin::on_unload is async by the trait; teardown is sync"
     )]
     async fn on_unload(&self, _context: Context) -> pumpkin_plugin_api::Result<()> {
+        Tablist::cancel_refresh_task();
         info!("Pumpkin+ unloaded. CYA NEXT TIME!");
         Ok(())
     }

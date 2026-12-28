@@ -29,13 +29,22 @@ use pumpkin_plugin_api::events::{
     EventHandler, EventPriority, EventRef, PlayerJoinEvent, PlayerLeaveEvent,
 };
 use pumpkin_plugin_api::player::Player;
-use pumpkin_plugin_api::scheduler::schedule_repeating_task;
+use pumpkin_plugin_api::scheduler::{cancel_task, schedule_repeating_task};
 use pumpkin_plugin_api::{Context, Server};
 use serde::{Deserialize, Serialize};
+use std::cell::Cell;
 
 /// Refresh interval for live tab-list placeholders such as `{tps}` and `{mspt}`.
 /// 40 ticks = 2 seconds.
 const REFRESH_TICKS: u64 = 40;
+
+thread_local! {
+    /// Host task id of the repeating tab-list refresh, if one is scheduled.
+    ///
+    /// Kept so `on_unload` can cancel the task: an in-place unload or reload must
+    /// not leave a stale refresh running, and a reload must not stack a second one.
+    static REFRESH_TASK: Cell<Option<u32>> = const { Cell::new(None) };
+}
 
 /// Handles tab-list mechanics, including custom messages.
 #[derive(Default)]
@@ -50,13 +59,27 @@ impl Module for Tablist {
         self.register_event::<PlayerJoinEvent>(context, EventPriority::Normal, true);
         self.register_event::<PlayerLeaveEvent>(context, EventPriority::Normal, true);
 
-        schedule_repeating_task(REFRESH_TICKS, REFRESH_TICKS, |server| async move {
+        Self::cancel_refresh_task();
+        let task_id = schedule_repeating_task(REFRESH_TICKS, REFRESH_TICKS, |server| async move {
             Self::update_tablist_for_all_players(&server);
         });
+        REFRESH_TASK.with(|slot| slot.set(Some(task_id)));
     }
 }
 
 impl Tablist {
+    /// Cancels the repeating tab-list refresh task, if one is scheduled.
+    ///
+    /// Called before scheduling a fresh task and from `Plugin::on_unload`, so a
+    /// reload never leaves duplicate periodic updates and teardown stops the
+    /// refresh instead of leaking it.
+    pub(crate) fn cancel_refresh_task() {
+        REFRESH_TASK.with(|slot| {
+            if let Some(task_id) = slot.take() {
+                cancel_task(task_id);
+            }
+        });
+    }
     /// Applies the configured header and footer to a single player,
     /// resolving placeholders for that player.
     fn update_tablist_for_player(config: &TablistConfig, server: &Server, player: &Player) {

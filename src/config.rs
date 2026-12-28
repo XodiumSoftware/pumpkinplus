@@ -12,10 +12,10 @@ use config::{File, FileFormat};
 use pumpkin_plugin_api::Context;
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
+use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 use toml::Value;
-use tracing::error;
 
 pub(crate) use crate::modules::module::MechanicsConfig;
 
@@ -32,6 +32,31 @@ pub(crate) struct PluginConfig {
     pub mechanics: MechanicsConfig,
 }
 
+/// A configuration load failure, kept distinct from a write failure so a bad
+/// existing file is never overwritten.
+#[derive(Debug)]
+pub(crate) enum ConfigError {
+    /// The defaults could not be serialized; this is a programming error.
+    Defaults(toml::ser::Error),
+    /// The existing file could not be read or merged over the defaults.
+    Load(String),
+    /// The merged value did not match the typed schema.
+    Parse(String),
+    /// The merged file could not be persisted.
+    Write(std::io::Error),
+}
+
+impl fmt::Display for ConfigError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Defaults(e) => write!(f, "failed to serialize config defaults: {e}"),
+            Self::Load(e) => write!(f, "failed to load config file: {e}"),
+            Self::Parse(e) => write!(f, "config file does not match the schema: {e}"),
+            Self::Write(e) => write!(f, "failed to write config file: {e}"),
+        }
+    }
+}
+
 /// Loads and provides access to the plugin configuration.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct ConfigManager;
@@ -40,11 +65,13 @@ impl ConfigManager {
     /// Loads `config.toml`, stores the merged result globally, and persists the
     /// merged file back to disk.
     ///
-    /// Call this once in `Plugin::on_load` before registering modules.
-    pub(crate) fn load(context: &Context) -> PluginConfig {
-        let config = PluginConfig::load(context);
+    /// Call this once in `Plugin::on_load` before registering modules. A load or
+    /// parse failure is returned without touching the existing file, so the caller
+    /// can abort startup instead of running with a half-reset configuration.
+    pub(crate) fn load(context: &Context) -> Result<PluginConfig, ConfigError> {
+        let config = PluginConfig::load(context)?;
         CONFIG.with(|c| *c.borrow_mut() = Some(config.clone()));
-        config
+        Ok(config)
     }
 
     /// Evaluates `pick` against the module sections of the loaded config.
@@ -75,48 +102,40 @@ impl ConfigManager {
 }
 
 impl PluginConfig {
-    fn load(context: &Context) -> Self {
+    fn load(context: &Context) -> Result<Self, ConfigError> {
         load_config_file(&PathBuf::from(context.get_data_folder()))
     }
 }
 
-/// Loads `config.toml` from `data_folder`, merges it over `T::default()`,
-/// writes the merged result back to disk, and returns the typed value. Falls
-/// back to `T::default()` when the merged value cannot be converted to `T`;
-/// other errors are logged.
-fn load_config_file<T>(data_folder: &Path) -> T
+/// Loads `config.toml` from `data_folder`, merges it over `T::default()`, writes
+/// the merged result back atomically, and returns the typed value.
+///
+/// Loading is fallible and side-effect-free on failure: if the existing file
+/// cannot be read, merged, or converted to `T`, the error is returned and the file
+/// is left byte-for-byte unchanged. Only a fully merged, schema-valid value is
+/// persisted, through a temporary file that is renamed over the original.
+fn load_config_file<T>(data_folder: &Path) -> Result<T, ConfigError>
 where
     T: Default + Serialize + for<'de> Deserialize<'de>,
 {
     const FILE_NAME: &str = "config.toml";
     let path = data_folder.join(FILE_NAME);
 
-    let defaults_toml = toml::to_string(&T::default()).unwrap_or_else(|e| {
-        error!("Failed to serialize defaults for {FILE_NAME}: {e}");
-        String::new()
-    });
+    let defaults_toml = toml::to_string(&T::default()).map_err(ConfigError::Defaults)?;
 
-    let merged = merge_config(&defaults_toml, &path);
+    let merged = merge_config(&defaults_toml, &path)?;
 
-    let value: T = match merged.clone().try_into() {
-        Ok(v) => v,
-        Err(e) => {
-            error!("Failed to parse merged config for {FILE_NAME}: {e}");
-            T::default()
-        }
-    };
+    let value: T = merged
+        .clone()
+        .try_into()
+        .map_err(|e: toml::de::Error| ConfigError::Parse(e.to_string()))?;
 
-    if let Some(parent) = path.parent()
-        && let Err(e) = fs::create_dir_all(parent)
-    {
-        error!("Failed to create config directory for {FILE_NAME}: {e}");
-    }
+    let rendered = toml::to_string_pretty(&merged)
+        .map_err(|e| ConfigError::Load(format!("failed to render merged config: {e}")))?;
 
-    if let Err(e) = fs::write(&path, toml::to_string_pretty(&merged).unwrap_or_default()) {
-        error!("Failed to write config file {FILE_NAME}: {e}");
-    }
+    write_atomic(&path, rendered.as_bytes()).map_err(ConfigError::Write)?;
 
-    value
+    Ok(value)
 }
 
 /// Merges the user's config file at `path` over `defaults_toml` and returns the
@@ -125,26 +144,35 @@ where
 /// The file is optional (`required(false)`): when absent, the defaults alone are
 /// used. Values present in the file override the defaults, while keys missing from
 /// the file fall back to the defaults and keys unknown to the defaults are kept.
-fn merge_config(defaults_toml: &str, path: &Path) -> Value {
+/// An unreadable or malformed file is an error rather than an empty table, so the
+/// caller never rewrites a file it failed to understand.
+fn merge_config(defaults_toml: &str, path: &Path) -> Result<Value, ConfigError> {
     let builder = config::Config::builder()
         .add_source(File::from_str(defaults_toml, FileFormat::Toml))
         .add_source(File::from(path.to_path_buf()).required(false));
 
-    let Ok(cfg) = builder.build() else {
-        error!("Failed to build config for {}", path.display());
-        return Value::Table(toml::Table::new());
-    };
+    let cfg = builder
+        .build()
+        .map_err(|e| ConfigError::Load(format!("{}: {e}", path.display())))?;
 
-    match cfg.try_deserialize() {
-        Ok(v) => v,
-        Err(e) => {
-            error!(
-                "Failed to deserialize merged config for {}: {e}",
-                path.display()
-            );
-            Value::Table(toml::Table::new())
-        }
+    cfg.try_deserialize()
+        .map_err(|e| ConfigError::Load(format!("{}: {e}", path.display())))
+}
+
+/// Writes `contents` to `path` by writing a sibling temporary file and renaming
+/// it over the target, so a crash mid-write cannot leave a truncated config.
+///
+/// The temporary file lives in the same directory to keep the rename on one
+/// filesystem. The parent directory is created first when missing.
+fn write_atomic(path: &Path, contents: &[u8]) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
     }
+
+    let tmp_path = path.with_extension("toml.tmp");
+    fs::write(&tmp_path, contents)?;
+    fs::rename(&tmp_path, path)?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -173,7 +201,7 @@ mod tests {
     fn absent_file_yields_defaults() {
         let defaults = toml::to_string(&TestConfig::default()).unwrap();
         let missing = std::env::temp_dir().join("pumpkinplus_cfg_does_not_exist.toml");
-        let merged = merge_config(&defaults, &missing);
+        let merged = merge_config(&defaults, &missing).expect("merge absent file");
         let value: TestConfig = merged.try_into().expect("deserialize merged");
         assert_eq!(value, TestConfig::default());
     }
@@ -189,7 +217,7 @@ mod tests {
             "override",
             "enabled = true\nitems = [\"user1\", \"user2\"]\n",
         );
-        let merged = merge_config(&defaults, &path);
+        let merged = merge_config(&defaults, &path).expect("merge valid file");
         let value: TestConfig = merged.try_into().expect("deserialize merged");
         assert_eq!(
             value,
@@ -209,7 +237,7 @@ mod tests {
         })
         .unwrap();
         let path = temp_file("partial", "enabled = true\n");
-        let merged = merge_config(&defaults, &path);
+        let merged = merge_config(&defaults, &path).expect("merge partial file");
         let value: TestConfig = merged.try_into().expect("deserialize merged");
         assert!(value.enabled);
         assert_eq!(value.items, vec!["keep".to_string()]);
@@ -220,9 +248,87 @@ mod tests {
     fn extra_keys_are_preserved() {
         let defaults = toml::to_string(&TestConfig::default()).unwrap();
         let path = temp_file("extra", "unknown_key = 42\n");
-        let merged = merge_config(&defaults, &path);
+        let merged = merge_config(&defaults, &path).expect("merge file with extra keys");
         let table = merged.as_table().expect("merged is a table");
         assert_eq!(table.get("unknown_key"), Some(&Value::Integer(42)));
+        let _ = fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn malformed_toml_leaves_file_unchanged() {
+        let original = "enabled = true\nitems = [\"a\"\nthis is not toml\n";
+        let path = temp_file("malformed", original);
+        let before = fs::read(&path).expect("read original");
+
+        let result = load_config_file::<TestConfig>(path.parent().unwrap());
+        assert!(result.is_err(), "malformed file must not load");
+
+        let after = fs::read(&path).expect("read after");
+        assert_eq!(before, after, "malformed file must be byte-for-byte intact");
+        let _ = fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn invalid_field_type_leaves_file_unchanged() {
+        let original = "enabled = \"not a bool\"\nitems = [\"keep\"]\n";
+        let path = temp_file("badtype", original);
+        let before = fs::read(&path).expect("read original");
+
+        let result = load_config_file::<TestConfig>(path.parent().unwrap());
+        assert!(result.is_err(), "invalid field type must not load");
+
+        let after = fs::read(&path).expect("read after");
+        assert_eq!(before, after, "file with a bad field must stay intact");
+        let _ = fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn missing_file_receives_complete_defaults() {
+        let dir =
+            std::env::temp_dir().join(format!("pumpkinplus_cfg_{}_fresh", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("create dir");
+        let path = dir.join("config.toml");
+        assert!(!path.exists());
+
+        let value = load_config_file::<TestConfig>(&dir).expect("load fresh defaults");
+        assert_eq!(value, TestConfig::default());
+        assert!(path.exists(), "defaults must be written for a missing file");
+
+        let written = fs::read_to_string(&path).expect("read written");
+        let parsed: TestConfig = toml::from_str(&written).expect("written file parses");
+        assert_eq!(parsed, TestConfig::default());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn partial_file_is_merged_and_persisted() {
+        let path = temp_file("persist", "enabled = true\nunknown_key = 7\n");
+        let value = load_config_file::<TestConfig>(path.parent().unwrap()).expect("load partial");
+        assert!(value.enabled);
+        assert_eq!(value.items, Vec::<String>::new());
+
+        let written = fs::read_to_string(&path).expect("read written");
+        let table: toml::Table = toml::from_str(&written).expect("written parses");
+        assert_eq!(table.get("enabled"), Some(&Value::Boolean(true)));
+        assert_eq!(
+            table.get("unknown_key"),
+            Some(&Value::Integer(7)),
+            "unknown keys must survive the merge-and-save"
+        );
+        assert!(
+            table.contains_key("items"),
+            "defaults for missing keys must be filled in"
+        );
+        let _ = fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn atomic_write_leaves_no_temp_file() {
+        let path = temp_file("atomic", "enabled = true\n");
+        load_config_file::<TestConfig>(path.parent().unwrap()).expect("load");
+        let tmp = path.with_extension("toml.tmp");
+        assert!(!tmp.exists(), "temp file must be renamed away");
         let _ = fs::remove_dir_all(path.parent().unwrap());
     }
 }

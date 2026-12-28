@@ -149,7 +149,7 @@ impl Plugin for PumpkinPlus {
     }
 
     async fn on_load(&self, context: Context) -> pumpkin_plugin_api::Result<()> {
-        ConfigManager::load(&context);
+        ConfigManager::load(&context).map_err(|e| e.to_string())?;
 
         Self::register_modules(&context).await;
 

@@ -12,9 +12,12 @@
 //!
 //! ## Status
 //!
-//! Overflow is dropped at the player's feet rather than discarded: `Inventory::add_item`
-//! reports what did not fit and `World::drop_item` spawns it, so a condense that fills the
-//! inventory never loses the block it just consumed nine items for.
+//! Both directions share one plan: `/condense` consumes nine items per block, `/uncondense`
+//! consumes one block and yields nine items. Consumption, production and the slot remainder
+//! are computed before the inventory is touched, the output is split into valid stacks, and
+//! overflow is dropped at the player's feet rather than discarded: `Inventory::add_items`
+//! reports what did not fit and `World::drop_item` spawns it, so a conversion that fills the
+//! inventory never loses what it just consumed.
 //!
 //! ## Notes
 //!
@@ -44,12 +47,12 @@ use pumpkin_plugin_api::commands::CommandHandler;
 use pumpkin_plugin_api::permission::Permission;
 use pumpkin_plugin_api::player::Player;
 use pumpkin_plugin_api::text::TextComponent;
-use pumpkin_plugin_api::{ItemStack, Server, World};
+use pumpkin_plugin_api::{ItemStack, Server};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 /// Number of items needed to condense into one block.
-const CONDENSE_AMOUNT: u8 = 9;
+const CONDENSE_AMOUNT: u32 = 9;
 
 /// Permission node required to use the `/condense` command.
 pub(crate) const PERM_CONDENSE: &str = concat!(env!("CARGO_PKG_NAME"), ":command.condense");
@@ -154,9 +157,66 @@ fn condensable_map(config: &CondenseConfig, reverse: bool) -> HashMap<String, St
         .collect()
 }
 
+/// A direction-agnostic plan for converting one stack of `count` source items.
+///
+/// Both commands reduce to the same arithmetic once the input/output ratio is fixed:
+/// condensing consumes `input_per_output` items per block, uncondensing consumes one block
+/// and produces `input_per_output` items. Computing the whole plan before touching the
+/// inventory keeps consumption, production and the remainder consistent in both directions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct ConversionPlan {
+    /// Number of source items removed from the slot.
+    consumed: u32,
+    /// Number of target items the conversion yields.
+    produced: u32,
+    /// Number of source items left in the slot afterwards.
+    remainder: u32,
+}
+
+impl ConversionPlan {
+    /// Plans a conversion of `count` source items at the given items-per-block ratio.
+    ///
+    /// `forward` is `true` for `/condense` (many items into few blocks) and `false` for
+    /// `/uncondense` (one block into many items). A plan that consumes nothing produces
+    /// nothing, so a short stack leaves the slot untouched.
+    fn new(count: u32, ratio: u32, forward: bool) -> Self {
+        if forward {
+            let produced = count / ratio;
+            Self {
+                consumed: produced * ratio,
+                produced,
+                remainder: count % ratio,
+            }
+        } else {
+            Self {
+                consumed: count,
+                produced: count * ratio,
+                remainder: 0,
+            }
+        }
+    }
+}
+
+/// Splits `total` items into stacks no larger than `max_stack`.
+///
+/// Every stack but the last is full. A `max_stack` of zero would loop forever, so it is
+/// clamped to one; the real per-item maximum is always at least one.
+fn split_stacks(total: u32, max_stack: u32) -> Vec<u32> {
+    let max_stack = max_stack.max(1);
+    let mut stacks = Vec::new();
+    let mut remaining = total;
+    while remaining > 0 {
+        let size = remaining.min(max_stack);
+        stacks.push(size);
+        remaining -= size;
+    }
+    stacks
+}
+
 /// Condenses or uncondenses all applicable items in the player's inventory.
 ///
-/// Returns the total number of items condensed/uncondensed.
+/// Returns the total number of items produced (blocks for `/condense`, items for
+/// `/uncondense`).
 async fn condense_inventory(player: &Player, reverse: bool) -> u32 {
     let config: CondenseConfig = ConfigManager::section(|m| &m.condense);
 
@@ -177,46 +237,33 @@ async fn condense_inventory(player: &Player, reverse: bool) -> u32 {
             continue;
         };
 
-        let count = item.get_count().await;
-        let amount = count / CONDENSE_AMOUNT;
-        if amount < 1 {
+        let count = u32::from(item.get_count().await);
+        let plan = ConversionPlan::new(count, CONDENSE_AMOUNT, !reverse);
+        if plan.consumed == 0 {
             continue;
         }
 
-        let remaining = count - (amount * CONDENSE_AMOUNT);
-        let produced = u32::from(amount);
-
-        if remaining > 0 {
-            item.set_count(remaining).await;
+        if plan.remainder > 0 {
+            item.set_count(u8::try_from(plan.remainder).unwrap_or(u8::MAX))
+                .await;
         } else {
             inventory.set_item(slot, None).await;
         }
 
-        add_items(&world, position, &inventory, &target, amount).await;
+        let max_stack = u32::from(ItemStack::new(&target, 1).get_max_count().await).max(1);
+        let stacks = split_stacks(plan.produced, max_stack)
+            .into_iter()
+            .map(|size| ItemStack::new(&target, u8::try_from(size).unwrap_or(u8::MAX)))
+            .collect::<Vec<_>>();
 
-        total += produced;
+        for leftover in inventory.add_items(stacks).await {
+            world.drop_item(position, leftover).await;
+        }
+
+        total += plan.produced;
     }
 
     total
-}
-
-/// Adds `amount` of `item` to the inventory, dropping at `position` whatever does not fit.
-///
-/// `Inventory::add_item` reports what it could not place, so the overflow becomes dropped item
-/// entities instead of vanishing. That matters most for `/condense`, which consumes nine items
-/// before the block is added: an unstacked block with a full inventory would otherwise be lost.
-async fn add_items(
-    world: &World,
-    position: (f64, f64, f64),
-    inventory: &pumpkin_plugin_api::inventory::Inventory,
-    item: &str,
-    amount: u8,
-) {
-    let Some(leftover) = inventory.add_item(ItemStack::new(item, amount)).await else {
-        return;
-    };
-
-    world.drop_item(position, leftover).await;
 }
 
 /// Configuration for the condense mechanics module.
@@ -227,4 +274,93 @@ pub(crate) struct CondenseConfig {
     /// Map of item IDs to block IDs for condensing.
     /// Each entry is `[item_id, block_id]` (e.g., `["minecraft:coal", "minecraft:coal_block"]`).
     pub condensable: Vec<(String, String)>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CONDENSE_AMOUNT, ConversionPlan, split_stacks};
+
+    #[test]
+    fn nine_items_condense_into_one_block() {
+        let plan = ConversionPlan::new(9, CONDENSE_AMOUNT, true);
+        assert_eq!(plan.consumed, 9);
+        assert_eq!(plan.produced, 1);
+        assert_eq!(plan.remainder, 0);
+    }
+
+    #[test]
+    fn one_block_uncondenses_into_nine_items() {
+        let plan = ConversionPlan::new(1, CONDENSE_AMOUNT, false);
+        assert_eq!(plan.consumed, 1);
+        assert_eq!(plan.produced, 9);
+        assert_eq!(plan.remainder, 0);
+    }
+
+    #[test]
+    fn short_stack_condenses_nothing() {
+        let plan = ConversionPlan::new(8, CONDENSE_AMOUNT, true);
+        assert_eq!(plan.consumed, 0);
+        assert_eq!(plan.produced, 0);
+        assert_eq!(plan.remainder, 8);
+    }
+
+    #[test]
+    fn partial_stack_preserves_remainder() {
+        let plan = ConversionPlan::new(23, CONDENSE_AMOUNT, true);
+        assert_eq!(plan.consumed, 18);
+        assert_eq!(plan.produced, 2);
+        assert_eq!(plan.remainder, 5);
+    }
+
+    #[test]
+    fn full_stack_condenses_into_seven_blocks() {
+        let plan = ConversionPlan::new(64, CONDENSE_AMOUNT, true);
+        assert_eq!(plan.consumed, 63);
+        assert_eq!(plan.produced, 7);
+        assert_eq!(plan.remainder, 1);
+    }
+
+    #[test]
+    fn uncondense_scales_with_block_count() {
+        let plan = ConversionPlan::new(7, CONDENSE_AMOUNT, false);
+        assert_eq!(plan.consumed, 7);
+        assert_eq!(plan.produced, 63);
+        assert_eq!(plan.remainder, 0);
+    }
+
+    #[test]
+    fn uncondense_full_stack_splits_into_valid_stacks() {
+        let plan = ConversionPlan::new(64, CONDENSE_AMOUNT, false);
+        assert_eq!(plan.produced, 576);
+        let stacks = split_stacks(plan.produced, 64);
+        assert_eq!(stacks.iter().sum::<u32>(), 576);
+        assert!(stacks.iter().all(|&s| (1..=64).contains(&s)));
+        assert_eq!(stacks, vec![64, 64, 64, 64, 64, 64, 64, 64, 64]);
+    }
+
+    #[test]
+    fn split_stacks_leaves_partial_last_stack() {
+        assert_eq!(split_stacks(9, 64), vec![9]);
+        assert_eq!(split_stacks(63, 64), vec![63]);
+        assert_eq!(split_stacks(65, 64), vec![64, 1]);
+        assert_eq!(split_stacks(0, 64), Vec::<u32>::new());
+    }
+
+    #[test]
+    fn split_stacks_clamps_zero_max() {
+        assert_eq!(split_stacks(3, 0), vec![1, 1, 1]);
+    }
+
+    #[test]
+    fn forward_and_reverse_are_inverse_per_stack() {
+        for blocks in 1..=64u32 {
+            let items = blocks * CONDENSE_AMOUNT;
+            let forward = ConversionPlan::new(items, CONDENSE_AMOUNT, true);
+            assert_eq!(forward.produced, blocks);
+            assert_eq!(forward.remainder, 0);
+            let reverse = ConversionPlan::new(forward.produced, CONDENSE_AMOUNT, false);
+            assert_eq!(reverse.produced, items);
+            assert_eq!(reverse.remainder, 0);
+        }
+    }
 }

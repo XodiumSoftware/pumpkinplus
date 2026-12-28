@@ -39,7 +39,7 @@
 
 use crate::config::ConfigManager;
 use crate::modules::module::{Module, allow_permission};
-use crate::utils::block::{door_open_pair, is_door, is_openable};
+use crate::utils::block::{door_open_pair, is_door, is_double_door_pair, is_openable};
 use crate::{GameMode, InteractAction};
 use pumpkin_plugin_api::common::Hand;
 use pumpkin_plugin_api::events::{EventHandler, EventPriority, EventRef, PlayerInteractEvent};
@@ -112,6 +112,11 @@ impl EventHandler<PlayerInteractEvent> for Openable {
 }
 
 /// Handles the double-door sync interaction.
+///
+/// The clicked door's current `open` bit decides the direction: closed opens both,
+/// open closes both. Each door resolves its own target from its own properties, so
+/// only the `open` flag changes and the adjacent door keeps its own facing, half and
+/// hinge rather than inheriting the clicked door's state.
 async fn handle_sync(
     event: &EventRef<'_, PlayerInteractEvent>,
     data: PlayerInteractEvent,
@@ -150,20 +155,31 @@ async fn handle_sync(
         return;
     };
 
-    if !is_door(&adjacent_info) {
+    if !is_door(&adjacent_info) || !is_double_door_pair(&clicked_info, &adjacent_info) {
         return;
     }
 
-    let Some((closed_id, open_id)) = door_open_pair(&clicked_info) else {
+    let Some((clicked_closed, clicked_open)) = door_open_pair(&clicked_info) else {
+        return;
+    };
+    let Some((adjacent_closed, adjacent_open)) = door_open_pair(&adjacent_info) else {
         return;
     };
 
-    let target_id = if clicked_state_id == closed_id {
-        open_id
-    } else if clicked_state_id == open_id {
-        closed_id
-    } else {
+    let opening = clicked_state_id == clicked_closed;
+    if !opening && clicked_state_id != clicked_open {
         return;
+    }
+
+    let clicked_target = if opening {
+        clicked_open
+    } else {
+        clicked_closed
+    };
+    let adjacent_target = if opening {
+        adjacent_open
+    } else {
+        adjacent_closed
     };
 
     let _ = event.set(PlayerInteractEvent {
@@ -173,9 +189,9 @@ async fn handle_sync(
 
     let flags = BlockFlags::NOTIFY_NEIGHBORS | BlockFlags::NOTIFY_LISTENERS;
 
-    for (pos, current_id) in [
-        (clicked_pos, clicked_state_id),
-        (adjacent_pos, adjacent_state_id),
+    for (pos, current_id, target_id) in [
+        (clicked_pos, clicked_state_id, clicked_target),
+        (adjacent_pos, adjacent_state_id, adjacent_target),
     ] {
         if current_id != target_id {
             world.set_block_state(pos, target_id, flags).await;

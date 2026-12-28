@@ -43,13 +43,28 @@ rm -rf "$WORK"
 mkdir -p "$WORK/server/plugins" "$LOGS"
 
 BASE_URL="https://github.com/Pumpkin-MC/Pumpkin/releases/download/$(echo "$TAG" | sed 's/+/%2B/g')"
+CACHE="$ROOT/target/integration-cache/$TAG"
+CACHED_BIN="$CACHE/$ASSET"
 SERVER_BIN="$WORK/server/pumpkin"
 
-echo "Downloading Pumpkin $TAG ($ASSET)..."
-curl -fsSL -o "$SERVER_BIN" "$BASE_URL/$ASSET"
+if [ -f "$CACHED_BIN" ]; then
+    echo "Using cached Pumpkin $TAG ($ASSET)..."
+else
+    echo "Downloading Pumpkin $TAG ($ASSET)..."
+    mkdir -p "$CACHE"
+    curl -fsSL -o "$CACHED_BIN.tmp" "$BASE_URL/$ASSET"
+    mv "$CACHED_BIN.tmp" "$CACHED_BIN"
+fi
+cp "$CACHED_BIN" "$SERVER_BIN"
 chmod +x "$SERVER_BIN"
 
 cp "$WASM" "$WORK/server/plugins/$PLUGIN_NAME.wasm"
+
+# The headless server cannot confirm permissions interactively.
+cat >"$WORK/server/pumpkin.toml" <<'EOF'
+[plugins.overrides."pumpkinplus"]
+allowed_permissions = ["fs.read.data", "fs.write.data"]
+EOF
 
 echo "Starting server (timeout ${TIMEOUT}s)..."
 pushd "$WORK/server" >/dev/null

@@ -32,18 +32,37 @@ New-Item -ItemType Directory -Force -Path (Join-Path $Work "server/plugins"), $L
 
 $EncodedTag = $Tag -replace '\+', '%2B'
 $BaseUrl = "https://github.com/Pumpkin-MC/Pumpkin/releases/download/$EncodedTag"
+$Cache = Join-Path $Root "target/integration-cache/$Tag"
+$CachedBin = Join-Path $Cache $Asset
 $ServerBin = Join-Path $Work "server/pumpkin.exe"
 
-Write-Host "Downloading Pumpkin $Tag ($Asset)..."
-Invoke-WebRequest -Uri "$BaseUrl/$Asset" -OutFile $ServerBin
+if (Test-Path $CachedBin) {
+    Write-Host "Using cached Pumpkin $Tag ($Asset)..."
+} else {
+    Write-Host "Downloading Pumpkin $Tag ($Asset)..."
+    New-Item -ItemType Directory -Force -Path $Cache | Out-Null
+    $ProgressPreference = "SilentlyContinue"
+    Invoke-WebRequest -Uri "$BaseUrl/$Asset" -OutFile "$CachedBin.tmp"
+    Move-Item "$CachedBin.tmp" $CachedBin
+}
+Copy-Item $CachedBin $ServerBin
 
 Copy-Item $Wasm (Join-Path $Work "server/plugins/$PluginName.wasm")
 
+# The headless server cannot confirm permissions interactively.
+@"
+[plugins.overrides."pumpkinplus"]
+allowed_permissions = ["fs.read.data", "fs.write.data"]
+"@ | Set-Content -Path (Join-Path $Work "server/pumpkin.toml")
+
 $LogFile = Join-Path $Logs "server.log"
+$PreviousProgressPreference = $ProgressPreference
+$ProgressPreference = "SilentlyContinue"
 Write-Host "Starting server (timeout ${Timeout}s)..."
 $proc = Start-Process -FilePath $ServerBin -WorkingDirectory (Join-Path $Work "server") `
     -RedirectStandardOutput $LogFile -RedirectStandardError (Join-Path $Logs "server.err") `
     -PassThru -NoNewWindow
+$ProgressPreference = $PreviousProgressPreference
 
 $loaded = $false
 for ($i = 0; $i -lt $Timeout; $i++) {

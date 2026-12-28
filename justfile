@@ -46,7 +46,7 @@ integration: build
 
 [windows]
 integration: build
-    pwsh tools/integration/run.ps1
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/integration/run.ps1
 
 validate: lint fmt-check test deps-audit build
 

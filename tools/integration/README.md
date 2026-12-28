@@ -23,10 +23,15 @@ just integration
 Or invoke the runner directly:
 
 - Linux/macOS: `bash tools/integration/run.sh`
-- Windows: `pwsh tools/integration/run.ps1`
+- Windows: `just integration` (or `powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/integration/run.ps1`)
+
+The harness pre-approves the plugin's data-folder read/write permissions for the
+headless server, which cannot answer Pumpkin's interactive permission prompt.
 
 Artifacts and logs land in `target/integration/`; a failing run prints the last 40
-lines of the server log and keeps the full log for diagnosis.
+lines of the server log and keeps the full log for diagnosis. Server binaries are
+cached by pinned release in `target/integration-cache/`, so only a version or
+platform change downloads a new binary.
 
 ## Pinning
 

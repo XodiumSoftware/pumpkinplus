@@ -30,7 +30,7 @@ jobs:
 
       - id: setup_rust
         name: Setup Rust
-        uses: actions-rust-lang/setup-rust-toolchain@c2036ff8ca8aff5cd1608f899e100ec479819710
+        uses: actions-rust-lang/setup-rust-toolchain@23c10d771b62557e99cde09d24786a05f5cc582d
         with:
           toolchain: stable
           target: wasm32-wasip3
@@ -91,7 +91,7 @@ jobs:
 
       - id: setup_rust
         name: Setup Rust
-        uses: actions-rust-lang/setup-rust-toolchain@c2036ff8ca8aff5cd1608f899e100ec479819710
+        uses: actions-rust-lang/setup-rust-toolchain@23c10d771b62557e99cde09d24786a05f5cc582d
         with:
           toolchain: stable
           target: wasm32-wasip3

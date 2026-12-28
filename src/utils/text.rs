@@ -153,6 +153,53 @@ fn map_named_color(color: NamedColor) -> pumpkin_plugin_api::common::NamedColor 
     }
 }
 
+/// Returns the visible text of a `MiniMessage` string with all tags removed.
+///
+/// Only `Node::Text` content contributes, so `<red><bold>Illyrius` yields
+/// `Illyrius`. Used to measure a nickname's length as the reader actually sees it
+/// rather than counting markup characters.
+#[must_use]
+pub(crate) fn visible_text(input: &str) -> String {
+    let nodes: Vec<Node<'_>> = Parser::new(Tokenizer::new(input))
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap_or_else(|_| vec![Node::Text(Cow::Borrowed(input))]);
+
+    let mut out = String::new();
+    for node in &nodes {
+        collect_visible(node, &mut out);
+    }
+    out
+}
+
+/// Appends the literal text of `node` and its children to `out`, ignoring tags.
+fn collect_visible(node: &Node<'_>, out: &mut String) {
+    match node {
+        Node::Text(text) => out.push_str(text.as_ref()),
+        Node::Expression(_) => {}
+        Node::Element { children, .. } => {
+            for child in children {
+                collect_visible(child, out);
+            }
+        }
+    }
+}
+
+/// Returns whether `input` contains any `MiniMessage` markup.
+///
+/// A string that parses to a single plain-text node has no tags; anything with an
+/// element (a `<tag>`) is considered formatted. Used to gate formatting behind a
+/// separate permission.
+#[must_use]
+pub(crate) fn has_markup(input: &str) -> bool {
+    let nodes: Vec<Node<'_>> = Parser::new(Tokenizer::new(input))
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap_or_else(|_| vec![Node::Text(Cow::Borrowed(input))]);
+
+    nodes
+        .iter()
+        .any(|node| matches!(node, Node::Element { .. }))
+}
+
 /// Parses a `MiniMessage`-style color descriptor into an [`RgbColor`].
 ///
 /// Accepts any of:

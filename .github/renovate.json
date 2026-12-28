@@ -8,11 +8,5 @@
   "assignees": ["illyrius666"],
   "separateMajorMinor": true,
   "pinDigests": true,
-  "packageRules": [
-    {
-      "description": "Merge patch and digest updates unattended",
-      "matchUpdateTypes": ["patch", "pin", "pinDigest", "digest"],
-      "automerge": true
-    }
-  ]
+  "automerge": true
 }
